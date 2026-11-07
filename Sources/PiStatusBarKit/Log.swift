@@ -27,7 +27,12 @@ func repairGluedLog(at path: String = logFilePath) {
 func logEvent(level: String, source: String, event: String,
               _ fields: [String: String] = [:], to path: String = logFilePath) {
     let dir = (path as NSString).deletingLastPathComponent
-    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    // The log names sessions, commands and stderr. The app's private state
+    // root can vanish while it runs; recreate it closed rather than with the
+    // umask default (the dashboard cache path already does this).
+    if !FileManager.default.fileExists(atPath: dir) {
+        makePrivateDirectory(dir)
+    }
     if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
        let size = attrs[.size] as? Int, size > logCapBytes {
         // rename(2) replaces the old .1 in one step. Removing it first lets
@@ -45,7 +50,7 @@ func logEvent(level: String, source: String, event: String,
     data.append(0x0A)
     // O_APPEND makes the offset+write atomic for both writers; FileHandle's
     // seek-then-write could land on a record the extension appended meanwhile.
-    let fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+    let fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0o600)
     guard fd >= 0 else {
         try? data.write(to: URL(fileURLWithPath: path))
         return

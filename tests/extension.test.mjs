@@ -154,7 +154,7 @@ test("pi-statusbar extension state machine", async (t) => {
 		step("H pane tick consumes the refresh marker", () =>
 			assert.ok(!fs.existsSync(path.join(statusDir, "refresh-pane"))));
 		step("H pane tick preserves the session row", () => {
-			for (const key of ["state", "label", "tool", "project", "cwd", "sessionId", "pid", "started", "startedAt"]) {
+			for (const key of ["state", "label", "project", "cwd", "sessionId", "pid", "started", "startedAt"]) {
 				assert.strictEqual(afterPane[key], finished[key]);
 			}
 		});
@@ -209,7 +209,7 @@ test("pi-statusbar extension state machine", async (t) => {
 		fs.rmSync(path.join(statusDir, "state.d"), { force: true });
 		fs.mkdirSync(path.join(statusDir, "state.d"));
 		fs.writeFileSync(stateFile, JSON.stringify({
-			state: "done", label: "Done", tool: "", project: "x", cwd: "/tmp",
+			state: "done", label: "Done", project: "x", cwd: "/tmp",
 			sessionId: "sess-1", terminalApp: "cmux",
 			terminalWindowId: "pane:999", terminalWorkspaceId: "workspace:9",
 			pid: process.pid, started: true, ts: Math.floor(Date.now() / 1000),

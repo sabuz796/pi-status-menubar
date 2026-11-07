@@ -90,6 +90,33 @@ final class SessionRulesTests: XCTestCase {
         XCTAssertFalse(noPidFresh, "a fresh file without a pid is kept")
     }
 
+    // MARK: untrusted numbers
+
+    // State files are user-writable, so a number in them must never trap a
+    // later conversion or wrap onto a live process.
+    func testOutOfRangePidIsNotTruncatedOntoARealProcess() {
+        XCTAssertEqual(Session(json: ["pid": 4_294_967_297], id: "x").pid, 0,
+                       "a pid past Int32 is unusable, not wrapped onto pid 1")
+        XCTAssertEqual(Session(json: ["pid": -7], id: "x").pid, 0)
+        XCTAssertEqual(Session(json: ["pid": true], id: "x").pid, 0, "a boolean is not a pid")
+        XCTAssertEqual(Session(json: ["pid": 4242], id: "x").pid, 4242)
+    }
+
+    func testAbsurdClocksAreTreatedAsUnknown() {
+        let bad = Session(json: ["startedAt": 1e30, "ts": -5], id: "x")
+        XCTAssertEqual(bad.startedAt, 0, "an out-of-range clock is unknown, not a trap")
+        XCTAssertEqual(bad.ts, 0)
+        XCTAssertEqual(Session(json: ["ts": 1_700_000_000], id: "x").ts, 1_700_000_000)
+    }
+
+    func testStateFileWithAHugePidDoesNotCrashLiveness() throws {
+        let dir = NSTemporaryDirectory() + "pistatusbar-hugepid-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        try "{\"pid\":4294967297}".write(toFile: dir + "/a.json", atomically: true, encoding: .utf8)
+        XCTAssertFalse(SessionRules.hasLiveProcess(stateDir: dir), "an unusable pid is not liveness")
+    }
+
     // MARK: app liveness
 
     func testLoadSessionsParsesOnlyChangedFilesAndReportsRemovedOnes() {

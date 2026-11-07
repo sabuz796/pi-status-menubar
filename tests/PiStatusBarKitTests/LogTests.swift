@@ -67,6 +67,23 @@ final class LogTests: XCTestCase {
         XCTAssertEqual(lines().count, 2)
     }
 
+    // The log names sessions, commands and stderr, so a state root deleted
+    // under a running app must come back owner-only.
+    func testLoggerRecreatesItsDirectoryPrivate() throws {
+        let dir = NSTemporaryDirectory() + "pistatusbar-logdir-\(UUID().uuidString)"
+        let file = dir + "/log.jsonl"
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+
+        logEvent(level: "info", source: "test", event: "one", to: file)
+
+        let dirAttrs = try FileManager.default.attributesOfItem(atPath: dir)
+        XCTAssertEqual((dirAttrs[.posixPermissions] as? NSNumber)?.intValue, 0o700,
+                       "the log directory is owner-only")
+        let fileAttrs = try FileManager.default.attributesOfItem(atPath: file)
+        XCTAssertEqual((fileAttrs[.posixPermissions] as? NSNumber)?.intValue, 0o600,
+                       "the log file is owner-only")
+    }
+
     // Rotation keeps one generation. The cap is 256 KB, so the test fills the
     // file past it instead of writing thousands of records. This is a
     // regression guard for the path: the defect it guards against is a race

@@ -27,3 +27,12 @@ func makePrivateDirectory(_ path: String) {
                                              attributes: [.posixPermissions: 0o700])
     try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
 }
+
+// The app's explicit Quit marker: the extension must not relaunch it. Best
+// effort, but the private root has to exist first or the marker write fails
+// silently. Returns false when the marker could not be written.
+@discardableResult
+func writeQuitIntent(at path: String = quitIntentPath) -> Bool {
+    makePrivateDirectory((path as NSString).deletingLastPathComponent)
+    return FileManager.default.createFile(atPath: path, contents: nil)
+}

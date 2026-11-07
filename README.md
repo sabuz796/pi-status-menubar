@@ -207,12 +207,13 @@ land untested.
 | `Sources/PiStatusBarKit/StatusController.swift` | Status item, icon drawing, session polling |
 | `Sources/PiStatusBarKit/StatusController+Panel.swift` | Opening and closing the panel, the toggles |
 | `Sources/PiStatusBarKit/SessionRules.swift` | The rules for what counts as alive, stale or finished |
+| `Sources/PiStatusBarKit/SessionReading.swift` | What one session means: effective state, glyphs, labels, cues, lead selection |
 | `Sources/PiStatusBarKit/MenuPanel.swift` | The panel's rows and how they are drawn |
 | `Sources/PiStatusBarKit/Sounds.swift` | The two notification sounds and when they fire |
 | `Sources/PiStatusBarKit/Log.swift` | The JSONL log the app and the extension share |
 | `Sources/PiStatusBarKit/Dashboard/` | The Pi Stats dashboard: scanning, storing and drawing the numbers |
 | `extensions/pi-statusbar.ts` | The Pi extension that writes the session files |
-| `tools/AppIcon/main.swift` | Turns `images/app-icon.svg` into an `.icns` icon |
+| `tools/AppIcon/main.swift` | Renders `images/app-icon.svg` into an `.iconset`; `build.sh` makes the `.icns` |
 | `tests/` | The package tests, their session fixtures and the extension state machine |
 | `build.sh` | Builds the app, both chip kinds, plus the icon and an optional DMG |
 | `.github/workflows/` | CI on every push, and the release job that runs on a tag |
@@ -224,10 +225,10 @@ land untested.
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-The Release workflow then builds the app, writes a `.dmg` and its SHA-256, and publishes them as a
-GitHub prerelease. `PISTATUS_VERSION=0.1.0 ./build.sh` overrides the version by hand for a local
-build. CI runs on every push to `main`: it type-checks the Swift and TypeScript and runs all three
-test suites.
+The Release workflow then runs the tests, builds the app, writes a `.dmg` and its SHA-256, verifies
+the app signature, and publishes them as a GitHub release. `PISTATUS_VERSION=0.1.0 ./build.sh`
+overrides the version by hand for a local build. CI runs on every push to `main`: it builds and
+tests the Swift package, then type-checks the extension and runs its tests.
 
 **House rules.** `AGENTS.md` describes how work is done in this repo.
 

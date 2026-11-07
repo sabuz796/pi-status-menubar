@@ -17,6 +17,24 @@ jobs:
         with:
           fetch-depth: 0 # git describe and rev-list need the history
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # A tag is the only thing that ships, so the same checks CI runs on a
+      # push must run here too: no tag may publish code that never passed.
+      - name: Install TypeScript toolchain
+        run: npm ci --no-audit --no-fund
+
+      - name: Swift tests
+        run: swift test
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Run extension tests
+        run: node tests/extension.test.mjs
+
       - name: Build DMG
         run: |
           export PISTATUS_VERSION="${GITHUB_REF_NAME#v}"
@@ -24,6 +42,11 @@ jobs:
           mv build/PiStatusBar.dmg "build/PiStatusBar-${PISTATUS_VERSION}.dmg"
           cd build
           shasum -a 256 "PiStatusBar-${PISTATUS_VERSION}.dmg" > "PiStatusBar-${PISTATUS_VERSION}.dmg.sha256"
+
+      # The install guard fails closed on a signature mismatch, so a tag build
+      # must prove the bundle still verifies before anything ships.
+      - name: Verify the app bundle still matches its signature
+        run: codesign --verify --deep --strict "build/Pi Status Bar.app"
 
       # A draft holds the assets without exposing the version, so the cask
       # below can point at files that already exist.
@@ -58,7 +81,7 @@ jobs:
             exit 1
           fi
           V="${GITHUB_REF_NAME#v}"
-          SHA="$(shasum -a 256 "build/PiStatusBar-$V.dmg" | awk '{print $1}')"
+          SHA="$(awk '{print $1}' "build/PiStatusBar-$V.dmg.sha256")"
           git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/sabuz796/homebrew-tap.git" tap
           mkdir -p tap/Casks
           sed -e "s/@VERSION@/$V/g" -e "s/@SHA256@/$SHA/g" \

@@ -91,4 +91,29 @@ final class ScannerTests: XCTestCase {
                                   inode: s.inode, size: s.size, mtime: s.mtime)
         XCTAssertEqual(contributedTokens(result!), 20, "stored 10 + resumed 10 = 20")
     }
+
+    // MARK: lastChanged
+
+    // The cursor's lastChanged is when the transcript last changed, not when
+    // the app happened to scan it: a cold scan must not look freshly written.
+    func testLastChangedTracksTheFileNotTheScan() throws {
+        _ = write(line)
+        let old = Date(timeIntervalSince1970: 1_600_000_000)
+        try? FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: path)
+        let stat = Scanner(rootDir: dir).stat(at: path)!
+        let scanner = Scanner(rootDir: dir)
+        let result = try XCTUnwrap(scanner.scan(path: path, decision: .rescan, base: FileContribution(),
+                                                inode: stat.inode, size: stat.size, mtime: stat.mtime,
+                                                lastChanged: nil))
+        XCTAssertEqual(result.cursor.lastChanged, old,
+                       "a cold scan stamps the file's mtime, not the scan time")
+
+        let later = old.addingTimeInterval(86_400)
+        let rescanned = try XCTUnwrap(scanner.scan(path: path, decision: .rescan,
+                                                   base: result.contribution, inode: stat.inode,
+                                                   size: stat.size, mtime: stat.mtime,
+                                                   lastChanged: later))
+        XCTAssertEqual(rescanned.cursor.lastChanged, later,
+                       "an earlier mtime never forgets a newer stamp")
+    }
 }

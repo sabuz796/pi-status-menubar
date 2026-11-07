@@ -14,12 +14,10 @@
  * {
  *   state:      "idle" | "thinking" | "tool" | "permission" | "done",
  *   label:      "Thinking…" | "Editing" | "Running command" | … (menu text),
- *   tool:       "edit" | "bash" | "" (raw Pi tool name, "" when not a tool),
  *   project:    "my-app" (basename of cwd),
  *   cwd:        "/Users/you/my-app",
  *   sessionId:  "<pi session id>",
  *   sessionName:"my fix" (pi session name, may be ""),
- *   entrypoint: "pi",
  *   term_program: "iTerm.app" | "" (for click-to-focus, may be ""),
  *   pid:        12345 (this pi process; the app uses kill(pid,0) for liveness),
  *   started:    true (false only for a merely-opened session with no activity yet),
@@ -77,12 +75,10 @@ type State = "idle" | "thinking" | "tool" | "permission" | "done";
 interface StatusFile {
 	state: State;
 	label: string;
-	tool: string;
 	project: string;
 	cwd: string;
 	sessionId: string;
 	sessionName: string;
-	entrypoint: string;
 	term_program: string;
 	terminalApp: string;
 	terminalWindowId: string;
@@ -123,7 +119,7 @@ function log(level: "info" | "warn" | "error", event: string, fields: Record<str
 // prompt, permission select, …) can open with NO run active; when it closes,
 // ui_prompt_end must restore whatever was there before - not blindly write
 // "thinking", which froze the icon on a clock-less thinking state forever.
-const lastGood = new Map<string, { state: State; label: string; tool: string; startedAt: number }>();
+const lastGood = new Map<string, { state: State; label: string; startedAt: number }>();
 // Sessions with a UI prompt open: the beat must not clobber "permission".
 const prompting = new Set<string>();
 
@@ -274,7 +270,7 @@ function writeState(
 	pi: ExtensionAPI,
 	state: State,
 	label: string,
-	opts: { tool?: string; freshClock?: boolean; started?: boolean; remember?: boolean; clock?: number } = {},
+	opts: { freshClock?: boolean; started?: boolean; remember?: boolean; clock?: number } = {},
 ): void {
 	const id = sessionIdOf(ctx);
 	const prev = readPrev(id);
@@ -294,12 +290,10 @@ function writeState(
 	const out: StatusFile = {
 		state,
 		label,
-		tool: opts.tool ?? "",
 		project: cwd ? path.basename(cwd) : (typeof prev.project === "string" ? prev.project : ""),
 		cwd,
 		sessionId: id,
 		sessionName,
-		entrypoint: "pi",
 		term_program: process.env.TERM_PROGRAM || "",
 		terminalApp: typeof prev.terminalApp === "string" ? prev.terminalApp : "",
 		terminalWindowId: typeof prev.terminalWindowId === "string" ? prev.terminalWindowId : "",
@@ -309,7 +303,7 @@ function writeState(
 		startedAt,
 		ts: now,
 	};
-	if (opts.remember ?? true) lastGood.set(id, { state, label, tool: out.tool, startedAt });
+	if (opts.remember ?? true) lastGood.set(id, { state, label, startedAt });
 	writeAtomic(statePath(id), out);
 	lastCtx.set(id, ctx);
 	if (state === "thinking" || state === "tool") {
@@ -319,7 +313,7 @@ function writeState(
 					if (prompting.has(sid)) continue;
 					const g = lastGood.get(sid);
 					if (!g || (g.state !== "thinking" && g.state !== "tool")) continue;
-					writeState(sctx, pi, g.state, g.label, { tool: g.tool, started: true, remember: false });
+					writeState(sctx, pi, g.state, g.label, { started: true, remember: false });
 				}
 			}, HEARTBEAT_MS);
 			// Must not hold the runtime open on its own.
@@ -507,12 +501,10 @@ export default function (pi: ExtensionAPI) {
 			writeAtomic(statePath(id), {
 				state: "idle",
 				label: "",
-				tool: "",
 				project: cwd ? path.basename(cwd) : "",
 				cwd,
 				sessionId: id,
 				sessionName,
-				entrypoint: "pi",
 				term_program: process.env.TERM_PROGRAM || "",
 				terminalApp: "",
 				terminalWindowId: "",
@@ -556,7 +548,6 @@ export default function (pi: ExtensionAPI) {
 			if (event.parentToolCallId) return;
 			const name = event.toolName || "";
 			writeState(ctx, pi, "tool", TOOL_LABELS[name] || (name ? `Using ${name}` : "Using tool"), {
-				tool: name,
 				started: true,
 			});
 		} catch {}
@@ -581,7 +572,7 @@ export default function (pi: ExtensionAPI) {
 				writeState(ctx, pi, "idle", "", { started: true });
 				return;
 			}
-			writeState(ctx, pi, g.state, g.label, { tool: g.tool, started: true, clock: g.startedAt });
+			writeState(ctx, pi, g.state, g.label, { started: true, clock: g.startedAt });
 		} catch {}
 	});
 

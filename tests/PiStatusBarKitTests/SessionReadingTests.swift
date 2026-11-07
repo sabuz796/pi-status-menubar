@@ -116,6 +116,15 @@ final class SessionReadingTests: XCTestCase {
         XCTAssertEqual(r.sub, "Working · 24s")
     }
 
+    func testAbsurdClockDoesNotCrashTheReading() {
+        // Session parsing clamps an impossible startedAt to 0; the reading must
+        // then show the plain label instead of converting a huge Double to Int.
+        let r = SessionReading.read(
+            session("thinking", ts: now, label: "", startedAt: 1e30),
+            previous: nil, now: now)
+        XCTAssertEqual(r.sub, "Working", "a corrupt clock is ignored, not converted")
+    }
+
     func testIdleReading() throws {
         let r = try XCTUnwrap(SessionReading.read(
             session("idle", ts: now, project: "", label: "Done"),

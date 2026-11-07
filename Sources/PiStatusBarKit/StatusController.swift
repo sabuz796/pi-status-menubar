@@ -513,7 +513,9 @@ final class StatusController: NSObject {
     }
 
     @objc func quit() {
-        FileManager.default.createFile(atPath: quitIntentPath, contents: nil)
+        if !writeQuitIntent() {
+            logEvent(level: "error", source: "app", event: "quit-marker-failed")
+        }
         NSApp.terminate(nil)
     }
 }

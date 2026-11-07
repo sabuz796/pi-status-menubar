@@ -58,8 +58,10 @@ final class Scanner {
 
     func resetByteCounter() { bytesReadThisPass = 0 }
 
-    func enumerateSessionFiles() -> [String] {
-        guard let walker = FileManager.default.enumerator(atPath: rootDir) else { return [] }
+    // nil means the root could not be walked (missing or unreadable), which is
+    // not the same as "it exists and holds no transcripts".
+    func enumerateSessionFiles() -> [String]? {
+        guard let walker = FileManager.default.enumerator(atPath: rootDir) else { return nil }
         var paths: [String] = []
         for case let relative as String in walker where relative.hasSuffix(".jsonl") {
             paths.append((rootDir as NSString).appendingPathComponent(relative))
@@ -92,7 +94,8 @@ final class Scanner {
     }
 
     func scan(path: String, decision: ScanDecision, base: FileContribution,
-              inode: UInt64, size: Int64, mtime: Date) -> ScanResult? {
+              inode: UInt64, size: Int64, mtime: Date,
+              lastChanged: Date? = nil) -> ScanResult? {
         guard decision != .skipUnchanged else { return nil }
         guard let handle = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return nil }
         defer { try? handle.close() }
@@ -119,9 +122,13 @@ final class Scanner {
 
         let consumed = read - Int64(splitter.carry.count)
         contribution.sessionId = Scanner.sessionId(for: path)
+        // The file's mtime is when the transcript last changed. Stamping the
+        // scan time instead made every cold scan look freshly written, which
+        // disabled the stale rule and scrambled the oldest-first cap.
         return ScanResult(contribution: contribution,
                           cursor: FileCursor(inode: inode, offset: consumed, size: size,
-                                             lastChanged: Date(), mtime: mtime))
+                                             lastChanged: max(mtime, lastChanged ?? mtime),
+                                             mtime: mtime))
     }
 
     static func sessionId(for path: String) -> String {

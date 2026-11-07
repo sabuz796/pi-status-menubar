@@ -24,4 +24,16 @@ final class AppPathsTests: XCTestCase {
         makePrivateDirectory(fresh)
         XCTAssertEqual(posixMode(fresh), 0o700, "a new directory is created closed")
     }
+
+    // An explicit Quit must leave the marker even when the state root vanished
+    // under the running app, or the extension relaunches it.
+    func testQuitIntentCreatesItsPrivateDirectory() throws {
+        let root = NSTemporaryDirectory() + "apppaths-quit-\(UUID().uuidString)"
+        let marker = root + "/quit-intent"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+
+        XCTAssertTrue(writeQuitIntent(at: marker), "the marker is written")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: marker))
+        XCTAssertEqual(posixMode(root), 0o700, "the parent is created owner-only")
+    }
 }

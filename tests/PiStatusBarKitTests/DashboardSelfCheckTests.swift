@@ -80,7 +80,7 @@ final class DashboardSelfCheckTests: XCTestCase {
         store.runPassNow()
         let warm = store.lastPassSnapshot
         var naiveAssistant = 0
-        for path in Scanner(rootDir: fixtureRoot).enumerateSessionFiles() {
+        for path in Scanner(rootDir: fixtureRoot).enumerateSessionFiles() ?? [] {
             guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
             for line in text.split(separator: "\n") {
                 guard let data = line.data(using: .utf8),
@@ -136,6 +136,19 @@ final class DashboardSelfCheckTests: XCTestCase {
 
         let day = buildSnapshot([contribution], range: .day, filesScanned: 0, now: now)
         XCTAssertEqual(day.days.map(\.day), [today], "a bounded range also ends today")
+    }
+
+    // The mirror of the future clamp: one impossibly old stamp must not draw
+    // hundreds of thousands of empty days before the real history.
+    func testImpossiblyOldDayDoesNotStretchTheSeries() {
+        let now = Date()
+        let today = DayKey.key(now)
+        var contribution = FileContribution()
+        contribution.byDay[today] = DayBucket()
+        contribution.byDay["0001-01-01"] = DayBucket()
+
+        let all = buildSnapshot([contribution], range: .all, filesScanned: 0, now: now)
+        XCTAssertEqual(all.days.map(\.day), [today], "a year-one stamp is not drawn")
     }
 
     // Removing the dead fields must not orphan a cache the old build wrote:

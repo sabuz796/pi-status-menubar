@@ -41,10 +41,10 @@ final class BarChartView: NSView {
             let y = CGFloat(index) * (rowHeight + rowGap)
             let barHeight = rowHeight - 6
             let barY = y + (rowHeight - barHeight) / 2
-            draw(Format.shortDay(day.day), in: NSRect(x: 0, y: barY, width: labelWidth, height: barHeight),
-                 alignment: .left, color: .secondaryLabelColor)
-            draw(Format.tokens(day.tokens), in: NSRect(x: bounds.width - valueWidth, y: barY, width: valueWidth, height: barHeight),
-                 alignment: .right, color: .labelColor)
+            drawChartText(Format.shortDay(day.day), in: NSRect(x: 0, y: barY, width: labelWidth, height: barHeight),
+                          alignment: .left, color: .secondaryLabelColor, lineBreak: .byClipping)
+            drawChartText(Format.tokens(day.tokens), in: NSRect(x: bounds.width - valueWidth, y: barY, width: valueWidth, height: barHeight),
+                          alignment: .right, color: .labelColor, lineBreak: .byClipping)
             if day.tokens <= 0 {
                 // A 1 point tick: an empty day reads as empty, not as a missing row.
                 Palette.emptyTick.setFill()
@@ -59,16 +59,6 @@ final class BarChartView: NSView {
         }
     }
 
-    private func draw(_ text: String, in rect: NSRect, alignment: NSTextAlignment, color: NSColor) {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = alignment
-        paragraph.lineBreakMode = .byClipping
-        NSAttributedString(string: text, attributes: [
-            .font: Format.chart,
-            .foregroundColor: color,
-            .paragraphStyle: paragraph,
-        ]).draw(in: rect)
-    }
 }
 
 // Languages as a ring of up to five hues plus a grey "Other", with a legend that
@@ -138,22 +128,25 @@ final class DonutChartView: NSView {
             slice.color.setFill()
             NSBezierPath(roundedRect: NSRect(x: legendX, y: y + 4, width: 9, height: 9), xRadius: 2, yRadius: 2).fill()
             let textY = y + 1
-            draw(slice.name, in: NSRect(x: legendX + 16, y: textY, width: bounds.width - legendX - 16 - 62, height: rowHeight - 2),
-                 alignment: .left, color: .labelColor)
-            draw(Format.count(slice.lines), in: NSRect(x: bounds.width - 58, y: textY, width: 58, height: rowHeight - 2),
-                 alignment: .right, color: .secondaryLabelColor)
+            drawChartText(slice.name, in: NSRect(x: legendX + 16, y: textY, width: bounds.width - legendX - 16 - 62, height: rowHeight - 2),
+                          alignment: .left, color: .labelColor, lineBreak: .byTruncatingTail)
+            drawChartText(Format.count(slice.lines), in: NSRect(x: bounds.width - 58, y: textY, width: 58, height: rowHeight - 2),
+                          alignment: .right, color: .secondaryLabelColor, lineBreak: .byTruncatingTail)
             y += rowHeight
         }
     }
 
-    private func draw(_ text: String, in rect: NSRect, alignment: NSTextAlignment, color: NSColor) {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = alignment
-        paragraph.lineBreakMode = .byTruncatingTail
-        NSAttributedString(string: text, attributes: [
-            .font: Format.chart,
-            .foregroundColor: color,
-            .paragraphStyle: paragraph,
-        ]).draw(in: rect)
-    }
+}
+
+// One text path for both charts; only the line-break mode differs.
+private func drawChartText(_ text: String, in rect: NSRect, alignment: NSTextAlignment,
+                           color: NSColor, lineBreak: NSLineBreakMode) {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = alignment
+    paragraph.lineBreakMode = lineBreak
+    NSAttributedString(string: text, attributes: [
+        .font: Format.chart,
+        .foregroundColor: color,
+        .paragraphStyle: paragraph,
+    ]).draw(in: rect)
 }

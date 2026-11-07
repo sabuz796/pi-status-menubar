@@ -4,4 +4,5 @@ build/
 .DS_Store
 .pi/
 .agents/
-docs/
+# Local handoff notes, not published
+docs/HANDOFF.md

@@ -126,11 +126,15 @@ func buildSnapshot(_ contributions: [FileContribution], range: StatsRange,
 // is not drawn: one bad future timestamp must not stretch the series.
 private func series(_ days: [String: Accumulator], cutoff: String?, now: Date) -> [DayUsage] {
     let today = DayKey.key(now)
-    let keys = days.keys.filter { !$0.isEmpty && $0 <= today }.sorted()
+    // Mirror the future clamp with a floor: one corrupt stamp from 1970 or year
+    // one must not stretch the chart to tens of thousands of empty rows.
+    let floorDate = Calendar.current.date(byAdding: .year, value: -10, to: now) ?? now
+    let floor = DayKey.key(floorDate)
+    let keys = days.keys.filter { !$0.isEmpty && $0 >= floor && $0 <= today }.sorted()
     let firstKey: String
     let lastKey: String
     if let cutoff = cutoff {
-        firstKey = cutoff
+        firstKey = max(cutoff, floor)
         lastKey = max(keys.last ?? cutoff, today)
     } else {
         guard let first = keys.first, let last = keys.last else { return [] }

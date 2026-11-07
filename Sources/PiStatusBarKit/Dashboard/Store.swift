@@ -56,6 +56,15 @@ final class DashboardStore {
         for path in cursors.keys where cursors[path]?.lastChanged == .distantPast {
             cursors[path]?.lastChanged = cache.savedAt
         }
+        // Caches written while the scanner stamped lastChanged with the scan
+        // time are migrated in place: the stored mtime is the honest stamp, so
+        // fixing it here does not force a full rescan. Only a stamp later than
+        // the mtime can be the old scan-time value.
+        for path in cursors.keys {
+            guard let cursor = cursors[path], cursor.mtime != .distantPast,
+                  cursor.lastChanged > cursor.mtime else { continue }
+            cursors[path]?.lastChanged = cursor.mtime
+        }
         range = cache.range
         lastPassSnapshot = cache.snapshot
         DispatchQueue.main.async { [weak self] in self?.snapshot = cache.snapshot }
@@ -98,12 +107,18 @@ final class DashboardStore {
         queue.sync { self.save(force: true) }
     }
 
-    // Synchronous pass for tests: queue.sync also waits for the pending
-    // cache load, so the pass starts from a known state.
+    // MARK: test-only surface
+
+    // These members are driven by the XCTest suite, never by the app. They
+    // stay internal because a test-target extension cannot reach the private
+    // state they expose. A synchronous pass also waits for the pending cache
+    // load, so the run starts from a known state.
     func runPassNow() { queue.sync { runPass() } }
 
     func runPass() {
-        let files = scanner.enumerateSessionFiles()
+        // A root that cannot be walked is not "every transcript was deleted".
+        // Wiping here would drop the whole cache, so keep it and retry.
+        guard let files = scanner.enumerateSessionFiles() else { return }
         let present = Set(files)
         for path in cursors.keys where !present.contains(path) {
             cursors[path] = nil
@@ -126,7 +141,8 @@ final class DashboardStore {
             if decision == .skipUnchanged { continue }
             guard let result = scanner.scan(path: path, decision: decision,
                                             base: contributions[path] ?? archive[path] ?? FileContribution(),
-                                            inode: stat.inode, size: stat.size, mtime: stat.mtime) else { continue }
+                                            inode: stat.inode, size: stat.size, mtime: stat.mtime,
+                                            lastChanged: cursors[path]?.lastChanged) else { continue }
             cursors[path] = result.cursor
             contributions[path] = result.contribution
             // A fresh scan covers the whole file, so an archived copy of the
@@ -186,6 +202,7 @@ final class DashboardStore {
         write()
     }
 
+    // Test-only: a synchronous save for the suite.
     func saveNow() { queue.sync { write() } }
 
     private func write() {
@@ -219,6 +236,7 @@ final class DashboardStore {
         return try? JSONDecoder().decode(DashboardCache.self, from: data)
     }
 
+    // Test-only accessors for the suite; the app reads the published snapshot.
     var allContributions: [FileContribution] {
         Array(contributions.values) + Array(archive.values)
     }

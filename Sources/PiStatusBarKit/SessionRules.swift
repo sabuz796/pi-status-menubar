@@ -7,6 +7,27 @@ import Darwin
 // (state, glyphs, cues, lead selection) lives in SessionReading.swift; both are
 // AppKit-free on purpose and checkable on their own (swift test).
 
+// State files are untrusted: they live in a user-writable directory and the
+// app turns their numbers into Ints and pids. Reject a value that would trap
+// (an absurd clock) or wrap onto a live pid (a truncated 32-bit pid) rather
+// than trusting the writer.
+private let maxSaneClock: Double = 4_102_444_800 // 2100-01-01
+
+private func saneSeconds(_ value: Any?) -> Double {
+    // JSON booleans bridge to NSNumber too; a boolean is not a timestamp.
+    guard let n = value as? NSNumber, String(cString: n.objCType) != "c" else { return 0 }
+    let d = n.doubleValue
+    guard d.isFinite, d >= 0, d < maxSaneClock else { return 0 }
+    return d
+}
+
+private func sanePid(_ value: Any?) -> Int32? {
+    guard let n = value as? NSNumber, String(cString: n.objCType) != "c" else { return nil }
+    let d = n.doubleValue
+    guard d.isFinite, d.rounded() == d, d >= 1, d <= Double(Int32.max) else { return nil }
+    return Int32(d)
+}
+
 // One session's state file, as the extension wrote it.
 struct Session {
     var id: String
@@ -36,10 +57,10 @@ struct Session {
         self.terminalApp = o["terminalApp"] as? String ?? ""
         self.terminalWindowId = o["terminalWindowId"] as? String ?? ""
         self.terminalWorkspaceId = o["terminalWorkspaceId"] as? String ?? ""
-        self.pid = Int32(truncatingIfNeeded: (o["pid"] as? NSNumber)?.intValue ?? 0)
+        self.pid = sanePid(o["pid"]) ?? 0
         self.started = o["started"] as? Bool ?? true
-        self.startedAt = (o["startedAt"] as? NSNumber)?.doubleValue ?? 0
-        self.ts = (o["ts"] as? NSNumber)?.doubleValue ?? 0
+        self.startedAt = saneSeconds(o["startedAt"])
+        self.ts = saneSeconds(o["ts"])
     }
 }
 
@@ -167,8 +188,8 @@ enum SessionRules {
             let full = (stateDir as NSString).appendingPathComponent(f)
             guard let data = fm.contents(atPath: full),
                   let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let pid = (o["pid"] as? NSNumber)?.intValue else { continue }
-            if processAlive(Int32(pid)) { return true }
+                  let pid = sanePid(o["pid"]) else { continue }
+            if processAlive(pid) { return true }
         }
         return false
     }

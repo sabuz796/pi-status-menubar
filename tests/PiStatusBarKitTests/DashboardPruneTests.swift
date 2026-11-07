@@ -195,4 +195,27 @@ final class DashboardPruneTests: XCTestCase {
         XCTAssertEqual(store.lastPassSnapshot.tokens.total, 0, "and stops counting")
         XCTAssertEqual(store.lastPassSnapshot.sessions, 0)
     }
+
+    // A root that disappears between passes (ejected volume, permission blip)
+    // is not proof that every transcript was deleted.
+    func testMissingSessionRootKeepsContributions() {
+        let root = NSTemporaryDirectory() + "pistatusbar-root-\(UUID().uuidString)"
+        let cacheDir = NSTemporaryDirectory() + "pistatusbar-cache-\(UUID().uuidString)"
+        let cachePath = cacheDir + "/cache.json"
+        try? FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(atPath: root)
+            try? FileManager.default.removeItem(atPath: cacheDir)
+        }
+        let line = "{\"type\":\"message\",\"timestamp\":\"2026-01-02T03:04:05.000Z\",\"message\":{\"role\":\"assistant\",\"usage\":{\"totalTokens\":10},\"content\":[]}}\n"
+        try? line.write(toFile: root + "/2026-01-02_session.jsonl", atomically: true, encoding: .utf8)
+
+        let store = DashboardStore(cachePath: cachePath, sessionRoot: root)
+        store.runPassNow()
+        XCTAssertEqual(store.contributionsByPath.count, 1, "the transcript is scanned")
+
+        try? FileManager.default.removeItem(atPath: root)
+        store.runPassNow()
+        XCTAssertEqual(store.contributionsByPath.count, 1, "a missing root does not wipe the cache")
+    }
 }
