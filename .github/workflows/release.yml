@@ -35,6 +35,9 @@ jobs:
       - name: Run extension tests
         run: node tests/extension.test.mjs
 
+      - name: Check docs and state-file schema
+        run: ./scripts/check.sh --docs
+
       - name: Build DMG
         run: |
           export PISTATUS_VERSION="${GITHUB_REF_NAME#v}"

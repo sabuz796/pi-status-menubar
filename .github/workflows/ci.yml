@@ -36,6 +36,9 @@ jobs:
       - name: Run extension tests
         run: node tests/extension.test.mjs
 
+      - name: Check docs and state-file schema
+        run: ./scripts/check.sh --docs
+
       - name: Build script syntax check
         run: bash -n build.sh
 

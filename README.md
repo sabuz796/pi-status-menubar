@@ -187,11 +187,12 @@ open "/Applications/Pi Status Bar.app"
 **Run the checks**
 
 ```bash
-swift build
-swift test
-node tests/extension.test.mjs
-npx tsc --noEmit
+./scripts/check.sh          # build, tests, typecheck, schema/docs checks
+./scripts/check.sh --docs   # schema and README checks only
 ```
+
+Enable the optional pre-commit whitespace/shell check once per clone:
+`git config core.hooksPath .githooks`.
 
 The dashboard tests scan `tests/fixtures/sessions`, so a parser change cannot
 land untested.
@@ -215,6 +216,9 @@ land untested.
 | `extensions/pi-statusbar.ts` | The Pi extension that writes the session files |
 | `tools/AppIcon/main.swift` | Renders `images/app-icon.svg` into an `.iconset`; `build.sh` makes the `.icns` |
 | `tests/` | The package tests, their session fixtures and the extension state machine |
+| `scripts/check.sh` | Local mirror of CI: build, tests, typecheck, schema/docs checks |
+| `.githooks/pre-commit` | Staged whitespace and shell syntax check |
+| `CODING_STANDARDS.md` | Review rules for this repo |
 | `build.sh` | Builds the app, both chip kinds, plus the icon and an optional DMG |
 | `.github/workflows/` | CI on every push, and the release job that runs on a tag |
 | `LICENSE` | MIT |
@@ -230,7 +234,8 @@ the app signature, and publishes them as a GitHub release. `PISTATUS_VERSION=0.1
 overrides the version by hand for a local build. CI runs on every push to `main`: it builds and
 tests the Swift package, then type-checks the extension and runs its tests.
 
-**House rules.** `AGENTS.md` describes how work is done in this repo.
+**House rules.** `AGENTS.md` is the project map; `CODING_STANDARDS.md` is what
+reviews enforce.
 
 ## Contributing
 

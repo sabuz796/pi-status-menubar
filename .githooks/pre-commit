@@ -1,0 +1,5 @@
+#!/bin/bash
+# Fast checks for staged changes. The full suite is ./scripts/check.sh.
+set -euo pipefail
+git diff --cached --check
+bash -n build.sh
