@@ -38,5 +38,5 @@ Check what it reports.
 
 ## Skills
 
-Use the skills exposed by the harness. The pstack playbook that used to live here
-is archived in `docs/pstack.md`; it applies only when those skills are installed.
+Use the skills exposed by the harness. If a named skill is missing, do the work
+by hand and say so.
