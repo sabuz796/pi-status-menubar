@@ -25,10 +25,12 @@
  *   ts:         1730000005 (unix sec of this write)
  * }
  *
- * Install: copy this file to ~/.pi/agent/extensions/ (the app does it on
- * first launch). Uninstall: remove the app first, then this file and
- * ~/.pi/statusbar. The app reinstalls this extension on every launch, so it
- * only stays gone once the app is gone.
+ * Install: nothing manual. The app bundles this file and writes it to
+ * ~/.pi/agent/extensions/ on launch; start or restart a Pi session so Pi loads
+ * it. Copy it by hand only if you want the extension without the app.
+ * Uninstall: remove the app first, then this file and ~/.pi/statusbar; the app
+ * reinstalls the extension on every launch, so it only stays gone once the app
+ * is gone.
  */
 
 import * as fs from "node:fs";
