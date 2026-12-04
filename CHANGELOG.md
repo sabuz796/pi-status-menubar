@@ -16,6 +16,9 @@ The bot release.
 - Dashboard: subagent runs add their tokens and cost but no longer count as sessions. With many transcripts growing at once, none of them is left behind. The first open after updating rescans your history once.
 - Corrupt numbers in a session file can no longer crash the app or keep a dead session on screen.
 - The app no longer rewrites its log at startup, which could damage records.
+- The bot's behaviour is modelled on [Grok Bot](https://grokbot.yin.wiki/) (MIT). The keyframes, timings and shape are our own.
+
+Upgrading: launch the new app once, then start a new Pi session so Pi loads the updated extension.
 
 ## [0.0.3]
 
