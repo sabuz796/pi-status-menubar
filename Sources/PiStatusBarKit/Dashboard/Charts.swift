@@ -1,30 +1,24 @@
 import Cocoa
 
-// Tokens per day as horizontal bars: one labelled row per day, so any number of
-// days stays readable and every value has room.
-final class BarChartView: NSView {
-    private let days: [DayUsage]
-    private let rowHeight: CGFloat = 22
-    private let rowGap: CGFloat = 4
-    private let labelWidth: CGFloat = 54
-    private let valueWidth: CGFloat = 58
+// Tokens per day as columns, oldest on the left. The peak day takes the accent;
+// every other day stays neutral, so the one highlight means something.
+final class ColumnChartView: NSView {
+    // shortcut: a long "All" range shows only its last 60 days, so columns stay
+    // readable; bucket into weeks if people want the full history in the chart.
+    static let maxDays = 60
+    let days: [DayUsage]
 
     init(days: [DayUsage]) {
-        self.days = days
+        self.days = Array(days.suffix(ColumnChartView.maxDays))
         super.init(frame: .zero)
         setAccessibilityElement(true)
-        setAccessibilityRole(.group)
+        setAccessibilityRole(.image)
         setAccessibilityLabel("Tokens per day")
         setAccessibilityValue(summary)
     }
     required init?(coder: NSCoder) { fatalError("not supported") }
 
-    override var isFlipped: Bool { true }
-
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric,
-               height: CGFloat(max(1, days.count)) * (rowHeight + rowGap))
-    }
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 64) }
 
     private var summary: String {
         guard let peak = days.max(by: { $0.tokens < $1.tokens }), peak.tokens > 0 else { return "No usage yet" }
@@ -33,120 +27,27 @@ final class BarChartView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let trackX = labelWidth + 6
-        let trackWidth = max(8, bounds.width - trackX - valueWidth - 6)
-        let maxTokens = max(1, days.map(\.tokens).max() ?? 0)
-        let peak = days.max(by: { $0.tokens < $1.tokens })?.tokens ?? 0
+        guard !days.isEmpty else { return }
+        let gap: CGFloat = days.count > 31 ? 2 : 3
+        let width = (bounds.width - gap * CGFloat(days.count - 1)) / CGFloat(days.count)
+        let peak = max(1, days.map(\.tokens).max() ?? 0)
         for (index, day) in days.enumerated() {
-            let y = CGFloat(index) * (rowHeight + rowGap)
-            let barHeight = rowHeight - 6
-            let barY = y + (rowHeight - barHeight) / 2
-            drawChartText(Format.shortDay(day.day), in: NSRect(x: 0, y: barY, width: labelWidth, height: barHeight),
-                          alignment: .left, color: .secondaryLabelColor, lineBreak: .byClipping)
-            drawChartText(Format.tokens(day.tokens), in: NSRect(x: bounds.width - valueWidth, y: barY, width: valueWidth, height: barHeight),
-                          alignment: .right, color: .labelColor, lineBreak: .byClipping)
+            let x = CGFloat(index) * (width + gap)
             if day.tokens <= 0 {
-                // A 1 point tick: an empty day reads as empty, not as a missing row.
+                // A 1 point tick: an empty day reads as empty, not as a missing column.
                 Palette.emptyTick.setFill()
-                NSBezierPath(rect: NSRect(x: trackX, y: barY, width: 1, height: barHeight)).fill()
-            } else {
-                let width = max(2, CGFloat(day.tokens) / CGFloat(maxTokens) * trackWidth)
-                let color: NSColor = day.tokens == peak ? Palette.peakFill : Palette.trackFill
-                color.setFill()
-                NSBezierPath(roundedRect: NSRect(x: trackX, y: barY, width: width, height: barHeight),
-                             xRadius: 3, yRadius: 3).fill()
+                NSRect(x: x, y: 0, width: width, height: 1).fill()
+                continue
             }
+            let height = max(2, CGFloat(day.tokens) / CGFloat(peak) * bounds.height)
+            (day.tokens == peak ? Palette.peakFill : Palette.trackFill).setFill()
+            NSBezierPath(roundedRect: NSRect(x: x, y: 0, width: width, height: height),
+                         xRadius: min(2, width / 2), yRadius: min(2, width / 2)).fill()
         }
     }
 
-}
-
-// Languages as a ring of up to five hues plus a grey "Other", with a legend that
-// names each slice and its line count.
-final class DonutChartView: NSView {
-    private struct Slice {
-        var name: String
-        var lines: Int
-        var color: NSColor
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
-
-    private let slices: [Slice]
-    private let languageCount: Int
-
-    // Five hues at most, and only here, where slices must be told apart.
-    private static let palette: [NSColor] = [.controlAccentColor, .systemTeal, .systemIndigo, .systemOrange, .systemPink]
-
-    init(languages: [LanguageEntry], top: Int = 5) {
-        let head = languages.prefix(top)
-        let otherLines = languages.dropFirst(top).reduce(0) { $0 + $1.lines }
-        var slices = head.enumerated().map {
-            Slice(name: $0.element.name, lines: $0.element.lines, color: DonutChartView.palette[$0.offset % DonutChartView.palette.count])
-        }
-        if otherLines > 0 { slices.append(Slice(name: "Other", lines: otherLines, color: .systemGray)) }
-        self.slices = slices
-        self.languageCount = languages.count
-        super.init(frame: .zero)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel("Languages")
-        setAccessibilityValue(summary)
-    }
-    required init?(coder: NSCoder) { fatalError("not supported") }
-
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 156) }
-
-    private var summary: String {
-        guard !slices.isEmpty else { return "No languages yet" }
-        let top = slices.prefix(3).map { "\($0.name) \(Format.count($0.lines)) lines" }.joined(separator: ", ")
-        return "\(languageCount) languages: \(top)"
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let diameter = min(bounds.height - 16, 128)
-        let ring: CGFloat = 18
-        let center = NSPoint(x: 12 + diameter / 2, y: bounds.height / 2)
-        let total = max(1, slices.reduce(0) { $0 + $1.lines })
-        var angle: CGFloat = 90
-        for slice in slices {
-            let sweep = 360 * CGFloat(slice.lines) / CGFloat(total)
-            if slice.lines > 0 {
-                let path = NSBezierPath()
-                path.appendArc(withCenter: center, radius: diameter / 2 - ring / 2,
-                               startAngle: angle, endAngle: angle - sweep, clockwise: true)
-                path.lineWidth = ring
-                slice.color.setStroke()
-                path.stroke()
-            }
-            angle -= sweep
-        }
-
-        let legendX = 12 + diameter + 18
-        let rowHeight: CGFloat = 18
-        var y = (bounds.height - CGFloat(slices.count) * rowHeight) / 2
-        // Reversed: this view is not flipped, so the last row drawn lands on top.
-        for slice in slices.reversed() {
-            slice.color.setFill()
-            NSBezierPath(roundedRect: NSRect(x: legendX, y: y + 4, width: 9, height: 9), xRadius: 2, yRadius: 2).fill()
-            let textY = y + 1
-            drawChartText(slice.name, in: NSRect(x: legendX + 16, y: textY, width: bounds.width - legendX - 16 - 62, height: rowHeight - 2),
-                          alignment: .left, color: .labelColor, lineBreak: .byTruncatingTail)
-            drawChartText(Format.count(slice.lines), in: NSRect(x: bounds.width - 58, y: textY, width: 58, height: rowHeight - 2),
-                          alignment: .right, color: .secondaryLabelColor, lineBreak: .byTruncatingTail)
-            y += rowHeight
-        }
-    }
-
-}
-
-// One text path for both charts; only the line-break mode differs.
-private func drawChartText(_ text: String, in rect: NSRect, alignment: NSTextAlignment,
-                           color: NSColor, lineBreak: NSLineBreakMode) {
-    let paragraph = NSMutableParagraphStyle()
-    paragraph.alignment = alignment
-    paragraph.lineBreakMode = lineBreak
-    NSAttributedString(string: text, attributes: [
-        .font: Format.chart,
-        .foregroundColor: color,
-        .paragraphStyle: paragraph,
-    ]).draw(in: rect)
 }

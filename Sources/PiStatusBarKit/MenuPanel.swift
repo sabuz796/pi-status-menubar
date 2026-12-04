@@ -1,74 +1,51 @@
 import Cocoa
 
-// The pull-down menu, presented as a popover-anchored panel: the system arrow
-// exists only on popovers, so the whole menu lives in one transient NSPopover.
-// Every row is a custom view — AppKit's menu highlight never reaches custom
-// views — so this file owns hover, checkmarks, and key hints too.
+// The one popover under the menu bar bot. A segmented control switches between Now
+// (the live sessions) and Dashboard (usage). Settings, Report, About and Quit sit in a
+// standard menu behind the ⋯ button, so the popover itself shows only what
+// changes. The panel never takes the keyboard (see togglePanel), so every
+// control in it accepts the first click.
 
-// Full-row hover highlight shared by every panel row.
+// Full-row hover highlight and click target for a session row.
 final class PanelHoverRow: NSView {
-    var isHovered = false {
-        didSet {
-            needsDisplay = true
-            hoverChanged?(isHovered)
-        }
-    }
+    var isHovered = false { didSet { needsDisplay = true } }
 
-    // The row hands this to whoever built it, so the text can flip to white
-    // the way a native menu does. A black label on the accent fill reads as
-    // "not selected".
-    var hoverChanged: ((Bool) -> Void)?
-
-    // VoiceOver reaches the row's button, which carries the action. For the
-    // mouse, the row is the target too: the hover highlight covers the whole
-    // row, so a click anywhere on it must do what the highlight promises.
-    // Without this, only the title's own few points reacted and the new icon
-    // column was dead space.
+    // VoiceOver reaches the row through its accessibility action. For the
+    // mouse, the whole highlighted row is the target.
     var activate: (() -> Void)?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    // The row's content is mostly NSTextField labels and stack views, which
-    // capture clicks and keep them from reaching mouseUp below. Route every
-    // click to the row except one on a real button (the sound rows' play
-    // button), so the whole row is the click target.
+    // Labels and stack views would swallow the click; route all of it to the row.
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let hit = super.hitTest(point) else { return nil }
-        var view: NSView? = hit
-        while let v = view, v !== self {
-            if v is NSButton { return v }
-            view = v.superview
-        }
-        return self
+        super.hitTest(point) == nil ? nil : self
     }
 
-    // Act on release inside the row, like a menu item: pressing Quit and
-    // dragging off must not quit.
+    // Act on release inside the row, like a menu item.
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { activate?() }
     }
 
-    // Our own hover tracking area. Not tracked via trackingAreas.isEmpty: a
-    // row.toolTip makes AppKit add its own internal tracking area, so the
-    // session rows (the only rows with a tooltip) always passed "isNotEmpty"
-    // and never got a hover area at all.
+    override func accessibilityPerformPress() -> Bool {
+        activate?()
+        return activate != nil
+    }
+
+    // Our own tracking area: a row.toolTip makes AppKit add an internal one,
+    // so "trackingAreas is empty" cannot tell whether ours exists.
     private var hoverArea: NSTrackingArea?
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        guard hoverChanged != nil else { return }
         if let area = hoverArea {
             if area.rect == bounds { return }
             removeTrackingArea(area)
-            hoverArea = nil
         }
-        // activeAlways, not activeInKeyWindow: the panel is deliberately
-        // not key until the user clicks inside it, so key-window tracking
-        // left the first hover unhighlighted.
-        let area = NSTrackingArea(rect: bounds,
-            options: [.mouseEnteredAndExited, .activeAlways],
-            owner: self, userInfo: nil)
+        // activeAlways: the panel is not key until clicked, so key-window
+        // tracking would leave the first hover unhighlighted.
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways],
+                                  owner: self, userInfo: nil)
         addTrackingArea(area)
         hoverArea = area
     }
@@ -76,91 +53,34 @@ final class PanelHoverRow: NSView {
     override func mouseEntered(with event: NSEvent) { isHovered = true }
     override func mouseExited(with event: NSEvent) { isHovered = false }
 
+    // A quiet neutral fill, resolved at draw time so light and dark both work.
     override func draw(_ dirtyRect: NSRect) {
         guard isHovered else { return }
-        NSColor.controlAccentColor.setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 6, dy: 1), xRadius: 8, yRadius: 8).fill()
+        NSColor.labelColor.withAlphaComponent(0.07).setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 6, dy: 1), xRadius: 7, yRadius: 7).fill()
     }
 }
 
-// The panel is not key until something inside it is clicked, so AppKit spends
-// the first click on activating the app and the row never runs its action.
-// That is why Dashboard… and the toggles took two clicks.
+// The panel is not key until something inside it is clicked, so AppKit would
+// spend the first click on activating the app. These controls take it directly.
 final class PanelButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-// A row's clickable label is a real borderless button: AppKit then gives it
-// the right accessibility name and value, which a plain text field does not.
-// The checkmark is a separate element so it stays out of the spoken name.
-private let rowFont = NSFont.menuFont(ofSize: 13)
-private let rowDetailFont = NSFont.systemFont(ofSize: 11)
-// Shared row grid: text starts at the same x on every row, so the check,
-// symbol, and label columns line up down the whole panel.
-private let contentInset: CGFloat = 14
-private let rowHeight: CGFloat = 30
-private let iconColumn: CGFloat = 22
-
-// Row text, tinted for the current hover state in one place.
-private func rowText(_ text: String, font: NSFont, base: NSColor, hovered: Bool) -> NSAttributedString {
-    NSAttributedString(string: text, attributes: [
-        .font: font,
-        .foregroundColor: hovered ? hoverInk() : base,
-    ])
-}
-
-// The accent fill behind a hovered row can be pale (yellow, mint), where the
-// system's near-white selected text loses contrast. Black or white, whichever
-// contrasts more with the accent the fill actually uses.
-func hoverInk(for accent: NSColor) -> NSColor {
-    guard let a = accent.usingColorSpace(.sRGB) else { return .selectedMenuItemTextColor }
-    let l = 0.2126 * a.redComponent + 0.7152 * a.greenComponent + 0.0722 * a.blueComponent
-    // WCAG relative contrast against white and against black.
-    let againstWhite = 1.05 / (l + 0.05)
-    let againstBlack = (l + 0.05) / 0.05
-    return againstBlack >= againstWhite ? .black : .white
-}
-
-func hoverInk() -> NSColor { hoverInk(for: NSColor.controlAccentColor) }
-
-private func rowButton(_ title: String, checked: Bool?) -> (mark: NSTextField, button: NSButton) {
-    let mark = NSTextField(labelWithAttributedString: rowText(
-        checked == true ? "✓" : " ", font: rowFont, base: .labelColor, hovered: false))
-    mark.translatesAutoresizingMaskIntoConstraints = false
-    mark.widthAnchor.constraint(equalToConstant: 14).isActive = true
-    let b = PanelButton()
-    b.isBordered = false
-    b.attributedTitle = rowText(title, font: rowFont, base: .labelColor, hovered: false)
-    (b.cell as? NSButtonCell)?.alignment = .left
-    b.setAccessibilityLabel(title)
-    return (mark, b)
-}
-
-// Leading symbol column. Template images take the tint, so one view goes grey
-// to white with the rest of the row when the row is hovered.
-private func rowIcon(_ symbol: String) -> NSImageView {
-    let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-        .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .regular))
-    let view = NSImageView(image: image ?? NSImage())
-    view.translatesAutoresizingMaskIntoConstraints = false
-    view.imageScaling = .scaleProportionallyDown
-    view.contentTintColor = .secondaryLabelColor
-    view.widthAnchor.constraint(equalToConstant: iconColumn).isActive = true
-    return view
-}
-
-// The panel's own background. Painting it solid is what keeps the system
-// material (glass) from showing through, and it matches the dashboard card.
-final class PanelBackgroundView: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.windowBackgroundColor.setFill()
-        dirtyRect.fill()
+// The system segmented control, so it takes the current platform look (Liquid
+// Glass on macOS 26 and later). Before macOS 26 its selection draws grey until
+// the panel is clicked, because the panel is not key.
+final class PanelSegments: NSSegmentedControl {
+    convenience init(labels: [String], small: Bool = false) {
+        self.init(labels: labels, trackingMode: .selectOne, target: nil, action: nil)
+        controlSize = small ? .small : .regular
+        translatesAutoresizingMaskIntoConstraints = false
     }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-// Painted rather than a layer color: a CGColor copied from separatorColor
-// freezes the appearance it was created in, so a light/dark switch would
-// leave the hairline the wrong shade.
+// Painted rather than a layer color: a CGColor freezes the appearance it was
+// made in, so a light/dark switch would leave the hairline the wrong shade.
 final class SeparatorView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         NSColor.separatorColor.setFill()
@@ -168,31 +88,101 @@ final class SeparatorView: NSView {
     }
 }
 
+func panelLabel(_ text: String, font: NSFont = .systemFont(ofSize: 13),
+                color: NSColor = .labelColor) -> NSTextField {
+    let label = NSTextField(labelWithString: text)
+    label.font = font
+    label.textColor = color
+    label.lineBreakMode = .byTruncatingTail
+    label.translatesAutoresizingMaskIntoConstraints = false
+    return label
+}
+
+// The menu bar's own bot, at row size: the session's state in the same shape
+// and motion the menu bar shows it.
+final class SessionMarkView: NSView {
+    private let bot: BotView
+
+    init(state: BotState) {
+        // Each row gets its own seed, so two working rows do not move in step.
+        bot = BotView(state: state, seed: UInt64.random(in: 1...9999))
+        super.init(frame: NSRect(x: 0, y: 0, width: 22, height: 22))
+        translatesAutoresizingMaskIntoConstraints = false
+        addSubview(bot)
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: 22),
+            heightAnchor.constraint(equalToConstant: 22),
+        ])
+        setAccessibilityElement(false)
+        show(state)
+    }
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    // A resting session is quieter than one that needs attention.
+    func show(_ state: BotState) {
+        bot.show(state)
+        bot.alphaValue = state == .idle ? 0.5 : 1
+    }
+}
+
+enum PanelTab: Int {
+    case now, dashboard
+}
+
 final class MenuPanelViewController: NSViewController {
-    typealias SessionRow = (glyph: String, glyphColor: NSColor, name: String, state: String, id: String,
+    // bot is SessionReading.botState of the session's effective state; activity
+    // is the reading's one-line text.
+    typealias SessionRow = (bot: BotState, name: String, activity: String, elapsed: String, id: String,
                             terminalApp: String, terminalWindowId: String, terminalWorkspaceId: String,
                             termProgram: String)
 
+    struct TouchBarSettings {
+        var on: Bool
+        var showText: Bool
+        var showTimer: Bool
+    }
+
+    struct Settings {
+        var showTimer: Bool
+        var showText: Bool
+        var permission: Bool
+        var finish: Bool
+        // nil on a Mac without a Touch Bar, and then its section is not offered.
+        var touchBar: TouchBarSettings?
+
+        static let off = Settings(showTimer: false, showText: false, permission: false, finish: false,
+                                  touchBar: nil)
+    }
+
     // Data and actions come from StatusController; the panel owns no state,
-    // so every action rebuilds from current truth.
-    var rows: () -> (sessions: [SessionRow], showTimer: Bool, showText: Bool,
-                     permission: Bool, finish: Bool) = { ([], false, false, false, false) }
+    // so every rebuild reads current truth.
+    var rows: () -> [SessionRow] = { [] }
+    var settings: () -> Settings = { .off }
     var toggled: (String) -> Void = { _ in }
-    var previewed: (Int) -> Void = { _ in }
     var focusSessionRequested: (String, String, String, String, String) -> Void = { _, _, _, _, _ in }
-    var dashboardRequested: () -> Void = {}
     var reportRequested: () -> Void = {}
+    var aboutRequested: () -> Void = {}
     var quitRequested: () -> Void = {}
 
-    // Session status labels that tick() keeps current while the panel is open.
-    private var sessionLabels: [String: (state: NSTextField, dot: NSTextField, name: NSTextField,
-                                        row: PanelHoverRow)] = [:]
-    // Rebuilt with the rows, so an action can never outlive the row that owns it.
-    private var actionHandlers: [String: () -> Void] = [:]
+    private let store: DashboardStore
     private let stack = NSStackView()
+    private let tabs = PanelSegments(labels: ["Now", "Dashboard"])
+    private let nowView = NSStackView()
+    private let stats: StatsView
+    private var statsTimer: Timer?
+    // Session row views that tick() keeps current while the panel is open.
+    private(set) var sessionViews: [String: (mark: SessionMarkView, activity: NSTextField, elapsed: NSTextField,
+                                             row: PanelHoverRow)] = [:]
+
+    init(store: DashboardStore) {
+        self.store = store
+        self.stats = StatsView(store: store)
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError("not supported") }
 
     override func loadView() {
-        let container = PanelBackgroundView()
+        let container = NSView()
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 0
@@ -201,262 +191,293 @@ final class MenuPanelViewController: NSViewController {
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 6),
-            container.bottomAnchor.constraint(greaterThanOrEqualTo: stack.bottomAnchor, constant: 8),
+            stack.topAnchor.constraint(equalTo: container.topAnchor),
+            stack.widthAnchor.constraint(equalToConstant: 340),
         ])
+
+        nowView.orientation = .vertical
+        nowView.alignment = .leading
+        nowView.spacing = 0
+        for part in [topBar(), nowView, stats] as [NSView] {
+            stack.addArrangedSubview(part)
+            part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
         view = container
-        rebuild()
+        select(.now)
     }
 
-    func rebuild() {
-        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        sessionLabels.removeAll()
-        actionHandlers.removeAll()
-        let r = rows()
+    // MARK: showing
 
-        if !r.sessions.isEmpty {
-            heading("Sessions")
-            for s in r.sessions { sessionRow(s) }
-            stack.addArrangedSubview(divider())
+    func willShow() {
+        _ = view
+        select(.now)
+        // The footer reads today's numbers from the store; refresh them on open.
+        store.refresh { [weak self] _ in self?.rebuildNow() }
+    }
+
+    func didClose() {
+        statsTimer?.invalidate()
+        statsTimer = nil
+    }
+
+    func select(_ tab: PanelTab) {
+        tabs.selectedSegment = tab.rawValue
+        nowView.isHidden = tab != .now
+        stats.isHidden = tab != .dashboard
+        statsTimer?.invalidate()
+        statsTimer = nil
+        if tab == .dashboard {
+            stats.apply(store.snapshot)
+            store.refresh { [weak self] snapshot in self?.stats.apply(snapshot) }
+            let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                self.store.refresh { [weak self] snapshot in self?.stats.apply(snapshot) }
+            }
+            RunLoop.main.add(t, forMode: .common)
+            statsTimer = t
+        } else {
+            rebuildNow()
         }
-        heading("View")
-        toggleRow("Show Timer", symbol: "clock", key: "showTimer", checked: r.showTimer)
-        toggleRow("Show Text", symbol: "doc.text", key: "showLabel", checked: r.showText)
-        stack.addArrangedSubview(divider())
-        heading("Sounds")
-        toggleRow("Permission Sound", symbol: "speaker.wave.2", key: "permissionSound",
-                  checked: r.permission, previewTag: 0)
-        toggleRow("Finish Sound", symbol: "music.note", key: "doneSound",
-                  checked: r.finish, previewTag: 1)
-        stack.addArrangedSubview(divider())
-        // No key hints: the panel does not take the keyboard, so ⌘D here would
-        // reach the user's app instead. A shortcut that only works once the
-        // user has clicked in is not worth advertising.
-        actionRow("Dashboard…", symbol: "square.grid.2x2", identifier: "dashboard",
-                  requested: { [weak self] in self?.dashboardRequested() })
-        stack.addArrangedSubview(divider())
-        actionRow("Report a Bug", symbol: "ladybug", identifier: "bug",
-                  requested: { [weak self] in self?.reportRequested() })
-        stack.addArrangedSubview(divider())
-        actionRow("Quit", symbol: "rectangle.portrait.and.arrow.right", identifier: "quit",
-                  requested: { [weak self] in self?.quitRequested() })
-        stack.addArrangedSubview(divider())
-        stack.addArrangedSubview(NSView())
-
-        // Rows are pinned to the stack's width; NSPopover sizes its frame
-        // to preferredContentSize.
-        preferredContentSize = NSSize(width: 320, height: stack.fittingSize.height + 14)
+        fitSize()
     }
 
-    // The state text and the dot color move together: a dot that still reads
-    // "idle" next to the words "Awaiting input" tells the user two things.
+    // NSPopover follows preferredContentSize and animates the change.
+    private func fitSize() {
+        stack.layoutSubtreeIfNeeded()
+        preferredContentSize = NSSize(width: 340, height: stack.fittingSize.height)
+    }
+
+    @objc private func tabChanged(_ sender: NSSegmentedControl) {
+        select(PanelTab(rawValue: sender.selectedSegment) ?? .now)
+    }
+
+    // MARK: top bar
+
+    private func topBar() -> NSView {
+        let bar = NSView()
+        tabs.target = self
+        tabs.action = #selector(tabChanged(_:))
+        tabs.setAccessibilityLabel("View")
+        let more = PanelButton()
+        more.isBordered = false
+        more.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "More")
+        more.contentTintColor = .secondaryLabelColor
+        more.toolTip = "Settings and more"
+        more.target = self
+        more.action = #selector(showMenu(_:))
+        for v in [tabs, more] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            bar.addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            bar.heightAnchor.constraint(equalToConstant: 44),
+            tabs.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 14),
+            tabs.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            more.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -12),
+            more.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            more.widthAnchor.constraint(equalToConstant: 24),
+            more.heightAnchor.constraint(equalToConstant: 24),
+        ])
+        return bar
+    }
+
+    // A real NSMenu: checkmarks, separators and ⌘Q come from the system.
+    @objc private func showMenu(_ sender: NSButton) {
+        let s = settings()
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        func item(_ title: String, _ action: Selector, key: String = "", on: Bool? = nil, tag: String = "",
+                  enabled: Bool = true) {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            i.target = self
+            i.representedObject = tag
+            i.isEnabled = enabled
+            if let on { i.state = on ? .on : .off }
+            menu.addItem(i)
+        }
+        // A heading in full-strength bold text. A view, not a plain item: AppKit
+        // greys out disabled items, and an enabled one would highlight on hover.
+        func header(_ title: String) {
+            let label = NSTextField(labelWithString: title)
+            label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .bold)
+            label.textColor = .labelColor
+            label.setAccessibilityRole(.staticText)
+            let holder = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+            label.translatesAutoresizingMaskIntoConstraints = false
+            holder.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 14),
+                label.centerYAnchor.constraint(equalTo: holder.centerYAnchor, constant: 1),
+            ])
+            let i = NSMenuItem()
+            i.view = holder
+            menu.addItem(i)
+        }
+        header("Menu Bar")
+        item("Show Activity Text", #selector(toggleItem(_:)), on: s.showText, tag: "showLabel")
+        item("Show Timer", #selector(toggleItem(_:)), on: s.showTimer, tag: "showTimer")
+        // The Touch Bar has its own text and timer settings; they only apply while it is on.
+        if let tb = s.touchBar {
+            menu.addItem(.separator())
+            header("Touch Bar")
+            item("Show in Touch Bar", #selector(toggleItem(_:)), on: tb.on, tag: "touchBar")
+            item("Show Activity Text", #selector(toggleItem(_:)), on: tb.showText, tag: "touchBarText", enabled: tb.on)
+            item("Show Timer", #selector(toggleItem(_:)), on: tb.showTimer, tag: "touchBarTimer", enabled: tb.on)
+        }
+        menu.addItem(.separator())
+        header("Sounds")
+        item("Sound When Waiting", #selector(toggleItem(_:)), on: s.permission, tag: "permissionSound")
+        item("Sound When Done", #selector(toggleItem(_:)), on: s.finish, tag: "doneSound")
+        menu.addItem(.separator())
+        item("Report a Bug…", #selector(reportItem(_:)))
+        item("About Pi Status Bar", #selector(aboutItem(_:)))
+        menu.addItem(.separator())
+        item("Quit Pi Status Bar", #selector(quitItem(_:)), key: "q")
+        let below = sender.isFlipped ? sender.bounds.maxY + 4 : -4
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: sender)
+    }
+
+    @objc private func toggleItem(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        toggled(key)
+    }
+    @objc private func reportItem(_ sender: NSMenuItem) { reportRequested() }
+    @objc private func aboutItem(_ sender: NSMenuItem) { aboutRequested() }
+    @objc private func quitItem(_ sender: NSMenuItem) { quitRequested() }
+
+    // MARK: now
+
+    func rebuildNow() {
+        guard isViewLoaded else { return }
+        nowView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        sessionViews.removeAll()
+        let sessions = rows()
+        sessionOrder = sessions.map { $0.id }
+        if sessions.isEmpty {
+            addToNow(emptyState())
+        } else {
+            for s in sessions { addToNow(sessionRow(s)) }
+        }
+        addToNow(footer())
+        if !nowView.isHidden { fitSize() }
+    }
+
+    private func addToNow(_ v: NSView) {
+        nowView.addArrangedSubview(v)
+        v.widthAnchor.constraint(equalTo: nowView.widthAnchor).isActive = true
+    }
+
+    // Activity text, mark and clock move together, in place, on every tick.
     func refreshSessions(_ sessions: [SessionRow]) {
-        // Updating in place cannot add or remove a row, so a session that starts
-        // or closes while the panel is open needs a rebuild.
-        if Set(sessions.map { $0.id }) != Set(sessionLabels.keys) { rebuild(); return }
+        guard isViewLoaded, !nowView.isHidden else { return }
+        // A session that starts or ends, or a new order, needs a rebuild.
+        if sessions.map({ $0.id }) != sessionOrder { rebuildNow(); return }
         for s in sessions {
-            guard let labels = sessionLabels[s.id] else { continue }
-            // A tick must keep the hover tint, or the text snaps back to grey
-            // under the mouse.
-            labels.state.attributedStringValue = rowText(
-                s.state, font: rowDetailFont, base: .secondaryLabelColor, hovered: labels.row.isHovered)
-            labels.dot.attributedStringValue = NSAttributedString(
-                string: s.glyph,
-                attributes: [.font: NSFont.menuFont(ofSize: 13), .foregroundColor: s.glyphColor])
-            labels.name.setAccessibilityValue(s.state)
+            guard let v = sessionViews[s.id] else { continue }
+            v.mark.show(s.bot)
+            v.activity.stringValue = s.activity
+            v.activity.textColor = s.bot == .waiting ? .labelColor : .secondaryLabelColor
+            v.elapsed.stringValue = s.elapsed
+            v.row.setAccessibilityValue(spoken(s))
         }
     }
 
-    // MARK: rows
+    private(set) var sessionOrder: [String] = []
 
-    private func heading(_ text: String) {
-        let label = NSTextField(labelWithAttributedString: NSAttributedString(string: text.uppercased(), attributes: [
-            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
-            .foregroundColor: NSColor.secondaryLabelColor,
-            .kern: 1.4,
-        ]))
-        label.translatesAutoresizingMaskIntoConstraints = false
-        let holder = NSView()
-        holder.addSubview(label)
-        NSLayoutConstraint.activate([
-            holder.heightAnchor.constraint(equalToConstant: 26),
-            label.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 16),
-            label.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: 2),
-        ])
-        stack.addArrangedSubview(holder)
+    private func spoken(_ s: SessionRow) -> String {
+        SessionReading.joined([s.activity, s.elapsed], separator: ", ")
     }
 
-    private func divider() -> NSView {
-        let holder = NSView()
-        let line = SeparatorView()
-        line.translatesAutoresizingMaskIntoConstraints = false
-        holder.addSubview(line)
-        NSLayoutConstraint.activate([
-            line.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 6),
-            line.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -6),
-            line.topAnchor.constraint(equalTo: holder.topAnchor),
-            line.heightAnchor.constraint(equalToConstant: 1),
-            holder.heightAnchor.constraint(equalToConstant: 9),
-        ])
-        return holder
-    }
-
-    // A toggle row. A previewTag adds the play button that tests the sound;
-    // the plain toggles carry a row identifier, the sound rows only label one.
-    private func toggleRow(_ title: String, symbol: String, key: String, checked: Bool,
-                           previewTag: Int? = nil) {
+    private func sessionRow(_ s: SessionRow) -> NSView {
         let row = PanelHoverRow()
-        if previewTag == nil { row.identifier = NSUserInterfaceItemIdentifier("toggle|\(key)") }
-        let (mark, label) = rowButton(title, checked: checked)
-        let icon = rowIcon(symbol)
-        label.target = self
-        label.action = #selector(toggleRowPressed(_:))
-        label.identifier = NSUserInterfaceItemIdentifier("toggle|\(key)")
-        label.setAccessibilityValue(checked ? "on" : "off")
-        row.activate = { [weak self] in self?.toggleKey(key) }
-        var play: PanelButton?
-        if let tag = previewTag {
-            let button = PanelButton()
-            button.isBordered = false
-            button.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: "Play test sound")
-            button.contentTintColor = .labelColor
-            button.toolTip = "Play test sound"
-            button.target = self
-            button.action = #selector(playPressed(_:))
-            button.tag = tag
-            button.setAccessibilityLabel("Play \(title)")
-            play = button
-        }
-        row.hoverChanged = { hovered in
-            mark.attributedStringValue = rowText(checked ? "✓" : " ", font: rowFont,
-                                                 base: .labelColor, hovered: hovered)
-            label.attributedTitle = rowText(title, font: rowFont, base: .labelColor, hovered: hovered)
-            play?.contentTintColor = hovered ? hoverInk() : .labelColor
-            icon.contentTintColor = hovered ? hoverInk() : .secondaryLabelColor
-        }
-        addRowToStack(row, leading: [mark, icon, label], trailing: play)
-    }
-
-    private func sessionRow(_ s: SessionRow) {
-        let row = PanelHoverRow()
-        row.identifier = NSUserInterfaceItemIdentifier("session|\(s.id)")
-        let focusable = !s.terminalWindowId.isEmpty
-        if focusable {
+        row.translatesAutoresizingMaskIntoConstraints = false
+        if !s.terminalWindowId.isEmpty {
             row.toolTip = "Focus this session in \(s.terminalApp)"
         } else if let name = terminalAppName(s.termProgram) {
             row.toolTip = "Bring \(name) to the front"
         }
-        row.activate = { [weak self] in self?.focusSessionRequested(s.id,
-                                                                    s.terminalApp,
-                                                                    s.terminalWindowId,
-                                                                    s.terminalWorkspaceId,
-                                                                    s.termProgram) }
-
-        let dot = NSTextField(labelWithAttributedString: NSAttributedString(string: s.glyph, attributes: [
-            .font: NSFont.menuFont(ofSize: 13), .foregroundColor: s.glyphColor,
-        ]))
-        dot.translatesAutoresizingMaskIntoConstraints = false
-        dot.widthAnchor.constraint(equalToConstant: 14).isActive = true
-        let name = NSTextField(labelWithAttributedString: rowText(s.name, font: rowFont, base: .labelColor, hovered: false))
-        name.translatesAutoresizingMaskIntoConstraints = false
-        name.setAccessibilityValue(s.state)
-        let state = NSTextField(labelWithAttributedString: NSAttributedString(
-            string: s.state,
-            attributes: [.font: NSFont.systemFont(ofSize: 11),
-                         .foregroundColor: NSColor.secondaryLabelColor]))
-        state.translatesAutoresizingMaskIntoConstraints = false
-        // Every session row hovers like the rest of the menu: the click target
-        // differs (exact pane vs. raise the terminal app), never the highlight.
-        row.hoverChanged = { hovered in
-            name.attributedStringValue = rowText(s.name, font: rowFont, base: .labelColor, hovered: hovered)
-            state.attributedStringValue = rowText(s.state, font: rowDetailFont,
-                                                  base: .secondaryLabelColor, hovered: hovered)
+        row.activate = { [weak self] in
+            self?.focusSessionRequested(s.id, s.terminalApp, s.terminalWindowId,
+                                        s.terminalWorkspaceId, s.termProgram)
         }
-        sessionLabels[s.id] = (state, dot, name, row)
+        row.setAccessibilityElement(true)
+        row.setAccessibilityRole(.button)
+        row.setAccessibilityLabel(s.name)
+        row.setAccessibilityValue(spoken(s))
+        row.setAccessibilityHelp(row.toolTip)
 
-        let top = NSStackView(views: [dot, name])
-        top.orientation = .horizontal
-        top.alignment = .centerY
-        top.spacing = 6
-        top.translatesAutoresizingMaskIntoConstraints = false
-        let inner = NSStackView(views: [top, state])
-        inner.orientation = .vertical
-        inner.alignment = .leading
-        inner.spacing = 1
-        inner.translatesAutoresizingMaskIntoConstraints = false
-        row.addSubview(inner)
+        let mark = SessionMarkView(state: s.bot)
+        let name = panelLabel(s.name, font: .systemFont(ofSize: 13, weight: .medium))
+        let activity = panelLabel(s.activity, font: .systemFont(ofSize: 12),
+                                  color: s.bot == .waiting ? .labelColor : .secondaryLabelColor)
+        let elapsed = panelLabel(s.elapsed, font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular),
+                                 color: .secondaryLabelColor)
+        elapsed.setContentCompressionResistancePriority(.required, for: .horizontal)
+        elapsed.setContentHuggingPriority(.required, for: .horizontal)
+        for v in [name, activity] {
+            v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+        [mark, name, activity, elapsed].forEach(row.addSubview)
         NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(equalToConstant: 34),
-            inner.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: contentInset),
-            inner.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            row.heightAnchor.constraint(equalToConstant: 44),
+            mark.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 14),
+            mark.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            name.leadingAnchor.constraint(equalTo: mark.trailingAnchor, constant: 10),
+            name.bottomAnchor.constraint(equalTo: row.centerYAnchor, constant: 1),
+            name.trailingAnchor.constraint(lessThanOrEqualTo: elapsed.leadingAnchor, constant: -8),
+            activity.leadingAnchor.constraint(equalTo: name.leadingAnchor),
+            activity.topAnchor.constraint(equalTo: row.centerYAnchor, constant: 1),
+            activity.trailingAnchor.constraint(lessThanOrEqualTo: elapsed.leadingAnchor, constant: -8),
+            elapsed.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -16),
+            elapsed.centerYAnchor.constraint(equalTo: row.centerYAnchor),
         ])
-        stack.addArrangedSubview(row)
-        row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: 0).isActive = true
-    }
-    private func actionRow(_ title: String, symbol: String, identifier: String,
-                           requested: @escaping () -> Void) {
-        let row = PanelHoverRow()
-        row.identifier = NSUserInterfaceItemIdentifier("action|\(identifier)")
-        let (mark, label) = rowButton(title, checked: nil)
-        let icon = rowIcon(symbol)
-        label.target = self
-        label.action = #selector(actionRowPressed(_:))
-        label.identifier = NSUserInterfaceItemIdentifier("action|\(identifier)")
-        actionHandlers[identifier] = requested
-        row.activate = requested
-        row.hoverChanged = { hovered in
-            label.attributedTitle = rowText(title, font: rowFont, base: .labelColor, hovered: hovered)
-            icon.contentTintColor = hovered ? hoverInk() : .secondaryLabelColor
-        }
-        addRowToStack(row, leading: [mark, icon, label], trailing: nil)
+        sessionViews[s.id] = (mark, activity, elapsed, row)
+        return row
     }
 
-    // Single-line row: label on the leading side, optional right-aligned
-    // control (key hint or ▶). Join the stack BEFORE any constraint that
-    // references the stack width, or Auto Layout throws "no common ancestor".
-    private func addRowToStack(_ row: NSView, leading: [NSView], trailing: NSView?) {
-        let lead = NSStackView(views: leading)
-        lead.orientation = .horizontal
-        lead.alignment = .centerY
-        lead.spacing = 4
-        lead.translatesAutoresizingMaskIntoConstraints = false
-        row.addSubview(lead)
+    private func emptyState() -> NSView {
+        let holder = NSView()
+        let mark = SessionMarkView(state: .idle)
+        let title = panelLabel("No Pi sessions", font: .systemFont(ofSize: 13, weight: .medium))
+        let hint = panelLabel("Start pi in a terminal and it shows up here.", font: .systemFont(ofSize: 12),
+                              color: .secondaryLabelColor)
+        [mark, title, hint].forEach(holder.addSubview)
         NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(equalToConstant: rowHeight),
-            lead.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: contentInset),
-            lead.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            mark.topAnchor.constraint(equalTo: holder.topAnchor, constant: 14),
+            mark.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
+            title.topAnchor.constraint(equalTo: mark.bottomAnchor, constant: 8),
+            title.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
+            hint.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
+            hint.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
+            hint.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -18),
         ])
-        if let trailing = trailing {
-            trailing.translatesAutoresizingMaskIntoConstraints = false
-            row.addSubview(trailing)
-            NSLayoutConstraint.activate([
-                trailing.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -16),
-                trailing.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            ])
-        }
-        stack.addArrangedSubview(row)
-        row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: 0).isActive = true
+        return holder
     }
 
-    // MARK: actions
-    // One path for both the mouse and VoiceOver, so the checkmark redraws
-    // the same way whoever pressed it.
-    private func toggleKey(_ key: String) {
-        toggled(key)
-        rebuild()
-    }
-
-    @objc private func toggleRowPressed(_ sender: NSButton) {
-        guard let key = sender.identifier?.rawValue.components(separatedBy: "|").last else { return }
-        toggleKey(key)
-    }
-
-    @objc private func actionRowPressed(_ sender: NSButton) {
-        guard let id = sender.identifier?.rawValue.components(separatedBy: "|").last else { return }
-        actionHandlers[id]?()
-    }
-
-    @objc private func playPressed(_ sender: NSButton) {
-        previewed(sender.tag)
+    // Today's totals, whatever range the Dashboard is set to: the day bucket for today.
+    private func footer() -> NSView {
+        let holder = NSView()
+        let line = SeparatorView()
+        line.translatesAutoresizingMaskIntoConstraints = false
+        let today = store.snapshot.days.first { $0.day == Format.dayKey }
+        let left = panelLabel("Today " + Format.tokens(today?.tokens ?? 0) + " tokens",
+                              font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular),
+                              color: .secondaryLabelColor)
+        let right = panelLabel((today?.cost ?? 0) > 0 ? Format.cost(today?.cost ?? 0) : "",
+                               font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular),
+                               color: .secondaryLabelColor)
+        [line, left, right].forEach(holder.addSubview)
+        NSLayoutConstraint.activate([
+            line.topAnchor.constraint(equalTo: holder.topAnchor, constant: 6),
+            line.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 14),
+            line.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -14),
+            line.heightAnchor.constraint(equalToConstant: 1),
+            left.topAnchor.constraint(equalTo: line.bottomAnchor, constant: 8),
+            left.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 14),
+            left.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -10),
+            right.firstBaselineAnchor.constraint(equalTo: left.firstBaselineAnchor),
+            right.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -16),
+        ])
+        return holder
     }
 }

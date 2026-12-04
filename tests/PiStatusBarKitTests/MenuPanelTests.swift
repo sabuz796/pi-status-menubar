@@ -1,0 +1,84 @@
+import AppKit
+import XCTest
+@testable import PiStatusBarKit
+
+// The Now view across ticks: StatusController.panelRows orders the rows, and
+// MenuPanelViewController.refreshSessions updates them in place until the
+// order changes.
+final class MenuPanelTests: XCTestCase {
+    private let now: Double = 1_700_000_000
+    private var base = ""
+
+    override func setUpWithError() throws {
+        base = NSTemporaryDirectory() + "pistatusbar-menupanel-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: base + "/sessions", withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(atPath: base)
+    }
+
+    private func session(_ id: String, _ state: String, ts: Double, started: Bool = true) -> Session {
+        Session(json: ["state": state, "ts": ts, "sessionName": id, "startedAt": ts, "pid": 4242,
+                       "started": started], id: id)
+    }
+
+    private func row(_ id: String, _ bot: BotState, _ activity: String,
+                     _ elapsed: String) -> MenuPanelViewController.SessionRow {
+        (bot, id, activity, elapsed, id, "", "", "", "")
+    }
+
+    // MARK: panelRows
+
+    func testWaitingFirstThenWorkThenIdleAcrossTwoTicks() {
+        let sessions = [
+            session("alpha", "thinking", ts: now - 10),
+            session("beta", "idle", ts: now),
+            session("gamma", "permission", ts: now - 100),
+            session("hidden", "permission", ts: now, started: false),
+        ]
+
+        let first = StatusController.panelRows(sessions, now: now)
+        XCTAssertEqual(first.map(\.id), ["gamma", "alpha", "beta"], "an unstarted session has no row")
+        XCTAssertEqual(first.map(\.bot), [.waiting, .working, .idle])
+        XCTAssertEqual(first.map(\.activity), ["Awaiting input", "Working", "Idle"])
+        XCTAssertEqual(first.map(\.elapsed), ["", "10s", ""])
+
+        // Second tick, same files: alpha's heartbeat is past the 3 minute cap,
+        // so it rests and sorts behind the more recent idle session.
+        let second = StatusController.panelRows(sessions, now: now + 200)
+        XCTAssertEqual(second.map(\.id), ["gamma", "beta", "alpha"])
+        XCTAssertEqual(second.map(\.bot), [.waiting, .idle, .idle])
+        XCTAssertEqual(second.map(\.elapsed), ["", "", ""])
+    }
+
+    // MARK: refreshSessions
+
+    func testRefreshUpdatesRowsInPlaceUntilTheOrderChanges() throws {
+        let vc = MenuPanelViewController(store: DashboardStore(cachePath: base + "/cache.json",
+                                                               sessionRoot: base + "/sessions"))
+        var current = [row("a", .working, "Running bash", "5s"), row("b", .idle, "Idle", "")]
+        vc.rows = { current }
+        _ = vc.view
+        XCTAssertEqual(vc.sessionOrder, ["a", "b"])
+        let firstRow = try XCTUnwrap(vc.sessionViews["a"]?.row)
+
+        // Second tick, same order: the same views, new text.
+        current = [row("a", .working, "Reading file", "6s"), row("b", .waiting, "Awaiting input", "")]
+        vc.refreshSessions(current)
+        let a = try XCTUnwrap(vc.sessionViews["a"])
+        XCTAssertTrue(a.row === firstRow, "an unchanged order keeps the row")
+        XCTAssertEqual(a.activity.stringValue, "Reading file")
+        XCTAssertEqual(a.elapsed.stringValue, "6s")
+        XCTAssertEqual(a.row.accessibilityValue() as? String, "Reading file, 6s")
+        XCTAssertEqual(vc.sessionViews["b"]?.activity.stringValue, "Awaiting input")
+        XCTAssertEqual(vc.sessionViews["b"]?.row.accessibilityValue() as? String, "Awaiting input")
+
+        // Third tick, the waiting session moves up: the rows are rebuilt.
+        current = [current[1], current[0]]
+        vc.refreshSessions(current)
+        XCTAssertEqual(vc.sessionOrder, ["b", "a"])
+        XCTAssertFalse(vc.sessionViews["a"]?.row === firstRow, "a new order rebuilds the rows")
+        XCTAssertEqual(vc.sessionViews["a"]?.activity.stringValue, "Reading file")
+    }
+}

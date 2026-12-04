@@ -1,9 +1,5 @@
 import Cocoa
 
-// Shared color constants
-let brand = NSColor.white // menu-bar white
-let amber = NSColor(srgbRed: 0.95, green: 0.73, blue: 0.18, alpha: 1) // permission dot
-
 // Single source for the state directory layout
 let stateRootDir = (NSHomeDirectory() as NSString).appendingPathComponent(".pi/statusbar")
 let stateDir = (stateRootDir as NSString).appendingPathComponent("state.d")

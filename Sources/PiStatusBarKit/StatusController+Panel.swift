@@ -4,9 +4,10 @@ import Cocoa
 // extension cannot add stored static properties.
 private let focusQueueShared = DispatchQueue(label: "io.github.sabuz796.pistatusbar.focus", qos: .userInitiated)
 
-// Panel mode: everything that opens, closes, feeds, and quits through the
-// π popover panel. Key paths live here too, because the panel is not an
-// NSMenu, so AppKit dispatches no keyboard equivalents for it.
+// The panel: everything that opens, closes, feeds, and quits through the
+// popover under the menu bar bot (Now and Dashboard). Key paths live here too,
+// because the panel is not an NSMenu, so AppKit dispatches no keyboard
+// equivalents for it.
 extension StatusController {
     @objc func togglePanel() {
         guard let button = statusItem.button else { return }
@@ -19,13 +20,10 @@ extension StatusController {
         // popover shows and stays shown without being key (measured), and a
         // click inside it activates the app, which is when the key monitor
         // below starts working.
-        menuPanel.rebuild()
+        menuPanel.willShow()
         let p = NSPopover()
-        // The popover's default appearance is the vibrant material (glass).
-        // The standard system look is what we want: solid, and following the
-        // machine's light or dark setting.
-        p.appearance = NSApp.effectiveAppearance
         p.behavior = .transient
+        p.delegate = self
         p.contentViewController = menuPanel
         p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         panelPopover = p
@@ -39,7 +37,7 @@ extension StatusController {
         panelPopover?.performClose(nil)
     }
 
-    // The status item's frame in screen coordinates, so a click on the π reads
+    // The status item's frame in screen coordinates, so a click on the bot reads
     // as a toggle and not as an outside click.
     private var statusButtonFrame: NSRect {
         guard let b = statusItem.button, let w = b.window else { return .zero }
@@ -70,20 +68,28 @@ extension StatusController {
     }
 
     func panelSessions() -> [MenuPanelViewController.SessionRow] {
-        let now = Date().timeIntervalSince1970
-        return sessions.values.sorted { $0.ts > $1.ts }.filter { $0.started }.map { s in
+        Self.panelRows(Array(sessions.values), now: Date().timeIntervalSince1970)
+    }
+
+    // Sessions that need the user come first, then work, then idle; ties by
+    // recency. The bot state is the menu bar's, so a row shows the same bot.
+    static func panelRows(_ sessions: [Session], now: Double) -> [MenuPanelViewController.SessionRow] {
+        sessions.filter { $0.started }.map { s in
             // Display only: the reading's cue is not used here.
-            let p = sessionParts(SessionReading.read(s, previous: nil, now: now))
-            return (p.glyph, p.color, p.name, p.sub, s.id,
-                    s.terminalApp, s.terminalWindowId, s.terminalWorkspaceId, s.termProgram)
+            (s, SessionReading.read(s, previous: nil, now: now))
+        }.sorted { a, b in
+            let pa = SessionReading.priority(of: a.1.effective), pb = SessionReading.priority(of: b.1.effective)
+            return pa == pb ? a.0.ts > b.0.ts : pa > pb
+        }.map { s, r in
+            (SessionReading.botState(of: r.effective), r.name, r.sub, r.elapsed, s.id,
+             s.terminalApp, s.terminalWindowId, s.terminalWorkspaceId, s.termProgram)
         }
     }
 
-    func swapToDashboard() {
-        closePanel()
-        // The close has to land before the dashboard opens, or two popovers
-        // fight over the same anchor view.
-        DispatchQueue.main.async { [weak self] in self?.showDashboardPopover() }
+    // ⌘D: the Dashboard view of the same popover.
+    func showDashboard() {
+        if !panelIsOpen { togglePanel() }
+        menuPanel.select(.dashboard)
     }
 
     func toggleByKey(_ key: String) {
@@ -101,6 +107,16 @@ extension StatusController {
         case "doneSound":
             cues.doneEnabled.toggle()
             on = cues.doneEnabled
+        case "touchBar":
+            touchBar.setOn(!touchBar.isOn)
+            on = touchBar.isOn
+            iconView.mirrorsChanged()
+        case "touchBarText":
+            touchBarShowText.toggle()
+            on = touchBarShowText
+        case "touchBarTimer":
+            touchBarShowTimer.toggle()
+            on = touchBarShowTimer
         default:
             return
         }
@@ -130,7 +146,7 @@ extension StatusController {
                let ch = event.charactersIgnoringModifiers?.lowercased() {
                 switch ch {
                 case "d":
-                    self.swapToDashboard()
+                    self.showDashboard()
                     return nil
                 case "q":
                     self.quit()
@@ -151,6 +167,8 @@ extension StatusController {
     }
 
     func teardown() {
+        // Take the bot off the Touch Bar on the way out, not just with the process.
+        touchBar.setOn(false)
         stopKeyMonitor()
         stopOutsideClickMonitor()
     }
@@ -234,4 +252,13 @@ extension StatusController {
 
     // Serializes focus calls so rapid clicks do not interleave.
     private var focusQueue: DispatchQueue { focusQueueShared }
+}
+
+// The popover can close on its own (transient behavior) as well as through
+// closePanel, so the cleanup hangs off the close itself.
+extension StatusController: NSPopoverDelegate {
+    func popoverDidClose(_ notification: Notification) {
+        stopOutsideClickMonitor()
+        menuPanel.didClose()
+    }
 }

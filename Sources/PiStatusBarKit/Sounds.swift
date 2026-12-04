@@ -27,15 +27,6 @@ final class CuePlayer {
         }
     }
 
-    // Menu previews. Ignores the toggles on purpose: they exist to audition the
-    // sound, so they have to make a noise even with both cues switched off.
-    func preview(_ cue: Cue) {
-        switch cue {
-        case .permission: play(permissionSound)
-        case .done: play(doneSound)
-        }
-    }
-
     // Restart rather than overlap: a burst of transitions should read as one cue,
     // not a stutter.
     private func play(_ sound: NSSound?) {

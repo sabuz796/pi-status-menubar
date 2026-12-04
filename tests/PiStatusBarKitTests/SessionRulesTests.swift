@@ -39,7 +39,7 @@ final class SessionRulesTests: XCTestCase {
     // A reaped file must not sound: removing it is the event, not a finished
     // turn. This is the gate evaluate calls before it deletes the file.
     func testReapedSessionAnnouncesNothing() {
-        let reading = Reading(effective: "idle", glyph: "○", name: "s", sub: "Idle", cue: .done)
+        let reading = Reading(effective: "idle", glyph: "○", name: "s", sub: "Idle", elapsed: "", cue: .done)
         XCTAssertNil(SessionRules.cueToPlay(reading, reaped: true), "a reaped file must not sound")
         XCTAssertEqual(SessionRules.cueToPlay(reading, reaped: false), .done, "a live file keeps its cue")
     }

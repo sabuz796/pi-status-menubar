@@ -4,22 +4,24 @@ A small app for the macOS menu bar (the strip along the top of your screen) that
 Pi coding agent is doing right now.
 
 You start a long task in Pi, switch to your editor, and get on with your day. The menu bar keeps a
-tiny **π** on screen so you can see at a glance whether Pi is working, waiting for your approval, or
+tiny bot on screen so you can see at a glance whether Pi is working, waiting for your approval, or
 finished. No window to open. No dock icon. Nothing to keep in the foreground.
 
 ```
- π        ← the menu bar item: spins while working, dots when it needs you
+ ●        ← the menu bar bot: busy while working, hops when it needs you
 ```
 
-![Pi Status Bar: the spinning menu bar icon, the session panel, and the Pi Stats dashboard](images/showcase.gif)
+![Pi Status Bar: the menu bar bot and the panel with its Now and Dashboard views](images/showcase.gif)
 
 ## What you get
 
 | Where | What it shows |
 |---|---|
-| The menu bar | A π that spins while Pi thinks or runs a tool, a coloured dot while Pi waits for your approval, and the current step plus a timer (`Editing  1m 1s`) |
-| The panel (click the π) | Your live sessions, two view toggles, two sound toggles with preview buttons, the Dashboard and Quit |
-| The Dashboard (click **Dashboard…**) | Pi Stats: tokens, sessions, messages, active days, plus tabs for Languages, Models, Projects and Usage |
+| The menu bar | A small bot (a ball with two eyes) that is busy while Pi thinks or runs a tool, hops while Pi waits for your approval, and cheers when a turn ends, plus the current step and a timer (`Editing  1m 1s`) |
+| The panel, **Now** (click the bot) | Your live sessions, the ones waiting for you first, and today's tokens and cost |
+| The panel, **Dashboard** | Tokens for a time range, cost, sessions, active days, tokens per day, and a ranking of models, projects, languages or tools |
+| The Touch Bar (MacBook Pro with a Touch Bar) | The same bot in the Control Strip. Tap it to open a bar with the current session's status; tap that to jump to the session |
+| The **⋯** menu in the panel | The timer, text, Touch Bar and sound settings, Report a Bug, About and Quit |
 
 ## Install
 
@@ -78,7 +80,7 @@ open "/Applications/Pi Status Bar.app"
 ```
 
 The first launch copies the Pi extension into `~/.pi/agent/extensions/pi-statusbar.ts`. From then on
-Pi loads it automatically, and the π appears whenever a Pi session is running.
+Pi loads it automatically, and the bot appears whenever a Pi session is running.
 
 Nothing is uploaded and nothing is downloaded. The app only reads and writes small files in your own
 home folder.
@@ -101,29 +103,51 @@ rm -rf ~/.pi/statusbar                             # saved state
 
 ## Using it
 
-**The menu bar item.** The π spins gently while Pi is thinking or running a tool, and the text next
-to it tells you what is happening (`Editing`, `Running command`, …) with a timer of how long the turn
-has been going. When Pi asks you to confirm something, the π becomes a pulsing dot. When nothing is
-running, it is a dim, still π.
+**The menu bar item.** A small bot: a ball with two eyes cut out of it. It is drawn in the menu bar's
+own text colour, so it is black on a light bar and white on a dark one.
 
-**The panel.** Click the π to open it. It shows your live sessions first, each with a coloured dot
-and its current state, so you can see at a glance if one of them is stuck waiting for you. Below that
-are the settings:
+- **Working** (Pi is thinking or running a tool): the head is busy. It rocks, looks around, and now
+  and then spins or flips. The text next to it says what is happening (`Editing`, `Running command`,
+  …) with a timer of how long the turn has been going.
+- **Waiting** (Pi needs your approval): it looks up at you and hops.
+- **Done** (a turn just finished): a few happy hops with smiling eyes.
+- **Idle**: it breathes, glances around and blinks.
 
-- **Show Timer** and **Show Text**: turn the timer and the label in the menu bar on or off.
-- **Permission Sound** and **Finish Sound**: two optional notification sounds, with a ▶ button next
-  to each so you can hear it before you decide.
-- **Dashboard…**: opens the Pi Stats dashboard.
-- **Quit**: closes the app. The extension will not bring it back until a new Pi session starts.
+With Reduce Motion on, it holds one still pose per state and only blinks.
+
+**The panel.** Click the bot to open it. It has two views, **Now** and **Dashboard**. Now lists your live
+sessions, each with its own small copy of the menu bar bot showing that session's state, its
+current step and how long the turn has run. Sessions waiting for you sort to the top. The last line
+shows today's tokens and cost.
+
+The **⋯** button opens a menu with the settings and app actions:
+
+- **Menu Bar: Show Activity Text** and **Show Timer**: turn the label and the timer next to the bot
+  on or off.
+- **Touch Bar** (only on a Mac with a Touch Bar): **Show in Touch Bar** puts the bot in the Control
+  Strip or takes it away (on by default). **Show Activity Text** and **Show Timer** choose what the
+  open bar shows next to the bot, separately from the menu bar.
+- **Sound When Waiting** and **Sound When Done**: two optional notification sounds. Turning one on
+  plays it once, so you hear what you chose.
+- **Report a Bug…** and **About Pi Status Bar**.
+- **Quit Pi Status Bar**: closes the app. The extension will not bring it back until a new Pi session
+  starts.
 
 The panel never takes the keyboard, so the app you are typing in keeps the focus. Click anywhere
-outside to dismiss it.
+outside to dismiss it. Once you have clicked inside it, ⌘D opens the Dashboard, Esc closes it and ⌘Q quits.
 
 **Clicking a session** brings its terminal to the front, so you can go answer whatever Pi is asking. This works for known terminals: Terminal, iTerm, Warp, Visual Studio Code, Ghostty, Alacritty, WezTerm and Hyper. A session in another terminal shows no click target and you raise that window yourself, so a name from a session file can never launch an arbitrary app.
 
-**The dashboard** reads your Pi session history and shows totals: tokens used, number of sessions and
-messages, days you were active, and breakdowns by language, model and project. It reads the history
-in the background and caches the result, so opening it is fast.
+**The Touch Bar.** On a MacBook Pro with a Touch Bar, the bot also sits in the Control Strip at the
+right end of the bar, moving exactly like the one in the menu bar. Tap it to open a full-width bar
+with the current step and timer (each can be turned off in the ⋯ menu); tap that to jump to the session's terminal, or use
+the close box to fold it back. macOS normally shows the Touch Bar only for the app in front, so
+this uses private Touch Bar calls, the same ones other Touch Bar tools use. If a macOS update
+removes them, the Touch Bar bot goes away and the rest of the app keeps working.
+
+The **Dashboard** reads your Pi session history and shows totals for Today, 7 days, 30 days or all time:
+tokens used, cost, sessions, active days, tokens per day, and a ranking by model, project, language
+or tool. It reads the history in the background and caches the result, so opening it is fast.
 
 ## How it works
 
@@ -136,7 +160,7 @@ Two small programs, talking through files. No server, no network, no ports.
   ~/.pi/statusbar/state.d/<sessionId>.json
         │  read every 0.4 seconds
         ▼
-  Pi Status Bar.app  →  the menu bar item, the panel, the dashboard
+  Pi Status Bar.app  →  the menu bar item, the panel (Now and Dashboard)
 ```
 
 1. **The Pi extension** (`extensions/pi-statusbar.ts`) listens for Pi's events (a session starting, a
@@ -156,12 +180,12 @@ copy of itself, and it cleans up session files belonging to processes that are g
 
 | Symptom | What to check |
 |---|---|
-| No π in the menu bar | Is Pi running? The icon only appears while a session is live. If not, the app quit on purpose after the last session ended. |
-| The π does not react | The extension may not be installed. Check that `~/.pi/agent/extensions/pi-statusbar.ts` exists, then start a new Pi session. |
+| No bot in the menu bar | Is Pi running? The icon only appears while a session is live. If not, the app quit on purpose after the last session ended. |
+| The bot does not react | The extension may not be installed. Check that `~/.pi/agent/extensions/pi-statusbar.ts` exists, then start a new Pi session. |
 | The icon is missing after an app update | The app copies the extension again on every version change. Launch the app once and start a new Pi session. |
-| No sound | Check the two sound toggles in the panel. A session seen for the very first time never makes a sound, so opening the app does not replay what is happening now. |
-| The app will not quit | A panel or the Dashboard that is still open keeps the app alive. Close it and it exits a few seconds later. |
-| The dashboard shows zero | The dashboard reads Pi's session history from `~/.pi/agent/sessions`. It needs at least one finished session to show anything. |
+| No sound | Check the two sound settings in the panel's ⋯ menu. A session seen for the very first time never makes a sound, so opening the app does not replay what is happening now. |
+| The app will not quit | An open panel keeps the app alive. Close it and it exits a few seconds later. |
+| The Dashboard shows zero | The Dashboard reads Pi's session history from `~/.pi/agent/sessions`. It needs at least one finished session to show anything. |
 
 The app keeps a log of its own decisions in the macOS system log, if you ever need to look:
 
@@ -205,14 +229,16 @@ land untested.
 | `Sources/PiStatusBar/main.swift` | Entry point. Starts the app from the library |
 | `Sources/PiStatusBarKit/App.swift` | App startup |
 | `Sources/PiStatusBarKit/AppPaths.swift` | The state directory layout the app and the extension share |
-| `Sources/PiStatusBarKit/StatusController.swift` | Status item, icon drawing, session polling |
-| `Sources/PiStatusBarKit/StatusController+Panel.swift` | Opening and closing the panel, the toggles |
+| `Sources/PiStatusBarKit/StatusController.swift` | Status item, session polling, which state the bot plays |
+| `Sources/PiStatusBarKit/StatusController+Panel.swift` | Opening and closing the panel, session order, the settings |
 | `Sources/PiStatusBarKit/SessionRules.swift` | The rules for what counts as alive, stale or finished |
 | `Sources/PiStatusBarKit/SessionReading.swift` | What one session means: effective state, glyphs, labels, cues, lead selection |
-| `Sources/PiStatusBarKit/MenuPanel.swift` | The panel's rows and how they are drawn |
+| `Sources/PiStatusBarKit/Bot/` | The menu bar bot: its motion (`BotEngine`), its shape (`BotShape`) and the view (`BotView`) |
+| `Sources/PiStatusBarKit/TouchBar.swift` | The Touch Bar bot: the private Control Strip calls, the hardware check, the bar it opens |
+| `Sources/PiStatusBarKit/MenuPanel.swift` | The panel: the Now/Dashboard switch, session rows, the ⋯ menu |
 | `Sources/PiStatusBarKit/Sounds.swift` | The two notification sounds and when they fire |
 | `Sources/PiStatusBarKit/Log.swift` | The JSONL log the app and the extension share |
-| `Sources/PiStatusBarKit/Dashboard/` | The Pi Stats dashboard: scanning, storing and drawing the numbers |
+| `Sources/PiStatusBarKit/Dashboard/` | The Dashboard: scanning, storing and drawing the numbers (`StatsView.swift`) |
 | `extensions/pi-statusbar.ts` | The Pi extension that writes the session files |
 | `tools/AppIcon/main.swift` | Renders `images/app-icon.svg` into an `.iconset`; `build.sh` makes the `.icns` |
 | `tests/` | The package tests, their session fixtures and the extension state machine |
@@ -244,9 +270,13 @@ Issues and pull requests are welcome. CI runs the Swift type check and the test 
 
 ## Credits
 
-The Dashboard (the **Pi Stats** panel) takes its design from
+The Touch Bar bot uses the approach of
+[touchbar-claude](https://github.com/nokzon/touchbar-claude) by
+[@nokzon](https://github.com/nokzon): a Control Strip item that opens a system-wide bar.
+
+The Dashboard started from the Pi Stats dashboard of
 [pi-infobar](https://github.com/phun333/pi-infobar) by
-[@phun333](https://github.com/phun333). Credit for the layout and the look goes there.
+[@phun333](https://github.com/phun333). Credit for the original layout and look goes there.
 
 ## License
 

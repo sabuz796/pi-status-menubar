@@ -32,6 +32,27 @@ final class SessionReadingTests: XCTestCase {
         XCTAssertEqual(SessionReading.priority(of: "idle"), 0, "idle sessions never lead")
     }
 
+    // MARK: bot state
+
+    func testEachEffectiveStateHasOneBot() {
+        XCTAssertEqual(SessionReading.botState(of: "permission"), .waiting, "asking the user")
+        XCTAssertEqual(SessionReading.botState(of: "thinking"), .working)
+        XCTAssertEqual(SessionReading.botState(of: "tool"), .working, "a running tool is work")
+        XCTAssertEqual(SessionReading.botState(of: "idle"), .idle)
+        XCTAssertEqual(SessionReading.botState(of: "done"), .idle,
+                       "the happy hop belongs to the done cue, not to the state")
+        XCTAssertEqual(SessionReading.botState(of: "garbage"), .idle, "an unknown state rests")
+    }
+
+    // MARK: joined
+
+    func testJoinedLeavesOutEmptyPartsAndTheirSeparator() {
+        XCTAssertEqual(SessionReading.joined(["Running bash", "1m 2s"], separator: " · "), "Running bash · 1m 2s")
+        XCTAssertEqual(SessionReading.joined(["Idle", ""], separator: ", "), "Idle", "no clock, no comma")
+        XCTAssertEqual(SessionReading.joined(["", "24s"], separator: "  "), "24s", "no text, no leading gap")
+        XCTAssertEqual(SessionReading.joined(["", ""], separator: "   "), "")
+    }
+
     // MARK: effective state
 
     func testWorkingStateStopsBeingFreshAtTheCap() {
@@ -97,6 +118,7 @@ final class SessionReadingTests: XCTestCase {
         XCTAssertEqual(r.glyph, "●")
         XCTAssertEqual(r.name, "fix search")
         XCTAssertEqual(r.sub, "Awaiting input")
+        XCTAssertEqual(r.elapsed, "", "waiting on the user shows no clock")
     }
 
     func testWorkingReadingShowsElapsedTime() throws {
@@ -106,14 +128,16 @@ final class SessionReadingTests: XCTestCase {
         XCTAssertEqual(r.effective, "tool")
         XCTAssertEqual(r.glyph, "◐")
         XCTAssertEqual(r.name, "my-app", "no session name: the project folder stands in")
-        XCTAssertEqual(r.sub, "Editing · 1m 35s")
+        XCTAssertEqual(r.sub, "Editing", "the clock is a separate part")
+        XCTAssertEqual(r.elapsed, "1m 35s")
     }
 
     func testWorkingWithoutALabelShowsWorking() throws {
         let r = try XCTUnwrap(SessionReading.read(
             session("thinking", ts: now, label: "", startedAt: now - 24),
             previous: nil, now: now))
-        XCTAssertEqual(r.sub, "Working · 24s")
+        XCTAssertEqual(r.sub, "Working")
+        XCTAssertEqual(r.elapsed, "24s")
     }
 
     func testAbsurdClockDoesNotCrashTheReading() {
@@ -122,7 +146,8 @@ final class SessionReadingTests: XCTestCase {
         let r = SessionReading.read(
             session("thinking", ts: now, label: "", startedAt: 1e30),
             previous: nil, now: now)
-        XCTAssertEqual(r.sub, "Working", "a corrupt clock is ignored, not converted")
+        XCTAssertEqual(r.sub, "Working")
+        XCTAssertEqual(r.elapsed, "", "a corrupt clock is ignored, not converted")
     }
 
     func testIdleReading() throws {
@@ -133,6 +158,7 @@ final class SessionReadingTests: XCTestCase {
         XCTAssertEqual(r.glyph, "○")
         XCTAssertEqual(r.name, "session", "no name and no project: the generic name")
         XCTAssertEqual(r.sub, "Idle", "the label is not shown when idle")
+        XCTAssertEqual(r.elapsed, "", "an idle session shows no clock")
     }
 
     func testNoNameAndNoProjectFallsBackToSession() throws {

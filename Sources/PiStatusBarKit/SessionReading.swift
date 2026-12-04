@@ -19,6 +19,7 @@ struct Reading {
     let glyph: String // the state mark shown on rows and in the tooltip
     let name: String // what distinguishes this session from others
     let sub: String // the one-line status text
+    let elapsed: String // "3m 24s" while working with a start time, else ""
     let cue: Cue? // nil on first sighting and when nothing changed
 }
 
@@ -70,6 +71,25 @@ enum SessionReading {
         }
     }
 
+    // The bot that shows an effective state, in the menu bar, on the Touch Bar
+    // and on a panel row alike. "done" is not mapped here: the happy hop is
+    // owed to a finished turn (the done cue), not to a state.
+    static func botState(of eff: String) -> BotState {
+        switch eff {
+        case "permission": return .waiting
+        case "thinking", "tool": return .working
+        default: return .idle
+        }
+    }
+
+    // A line of text parts with the empty ones left out, so a session without
+    // a clock, or a part its setting hides, leaves no stray separator. Each
+    // surface keeps its own separator: " · " in the tooltip, ", " for
+    // VoiceOver, a wide gap in the menu bar title and on the Touch Bar.
+    static func joined(_ parts: [String], separator: String) -> String {
+        parts.filter { !$0.isEmpty }.joined(separator: separator)
+    }
+
     // Everything one session means right now: the reading a caller can lay on
     // the icon, a panel row, or a tooltip without touching the rules again.
     // The effective state is always recomputed from the file: `s.eff` still
@@ -79,7 +99,7 @@ enum SessionReading {
         let effective = effectiveState(state: s.state, ts: s.ts, now: now)
         let p = parts(s, effective: effective, now: now)
         return Reading(effective: effective, glyph: p.glyph, name: p.name, sub: p.sub,
-                       cue: cue(from: previous, to: s.state))
+                       elapsed: p.elapsed, cue: cue(from: previous, to: s.state))
     }
 
     // The session the menu bar item shows when several are live: permission
@@ -95,28 +115,29 @@ enum SessionReading {
         }
     }
 
-    // Sonoma-style state parts: glyph + name + one-line status text. Color is
+    // Sonoma-style state parts: glyph + name + one-line status text, with the
+    // working clock kept apart so the panel can align it on its own. Color is
     // the one reading kept out of here: it is AppKit, not meaning, so the
     // caller applies it to the effective state.
-    private static func parts(_ s: Session, effective: String, now: Double) -> (glyph: String, name: String, sub: String) {
+    private static func parts(_ s: Session, effective: String,
+                              now: Double) -> (glyph: String, name: String, sub: String, elapsed: String) {
         // Pi's own session name is what distinguishes two sessions in the
         // same project; fall back to the project folder when it is empty.
         let name = !s.sessionName.isEmpty ? s.sessionName
                    : (s.project.isEmpty ? "session" : s.project)
         switch effective {
         case "permission":
-            return ("●", name, "Awaiting input")
+            return ("●", name, "Awaiting input", "")
         case "thinking", "tool":
-            var sub = s.label.isEmpty ? "Working" : s.label
-            if s.startedAt > 0 { sub += " · " + elapsed(max(0, Int(now - s.startedAt))) }
-            return ("◐", name, sub)
+            let clock = s.startedAt > 0 ? elapsed(max(0, Int(now - s.startedAt))) : ""
+            return ("◐", name, s.label.isEmpty ? "Working" : s.label, clock)
         default:
-            return ("○", name, "Idle")
+            return ("○", name, "Idle", "")
         }
     }
 
     // "3m 24s" (or just "24s"): the shared clock format for the status bar
-    // timer and the panel's working label.
+    // timer, the tooltip, and the panel's session rows.
     static func elapsed(_ secs: Int) -> String {
         let m = secs / 60, s = secs % 60
         return m > 0 ? "\(m)m \(s)s" : "\(s)s"

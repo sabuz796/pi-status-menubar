@@ -139,13 +139,11 @@ struct DashboardSnapshot: Codable, Equatable {
     var usageRecords = 0
     var filesScanned = 0
     var metric: Metric { Metric(costTotal: cost.total) }
-    var topLanguage: LanguageEntry? { languages.first }
 }
 
 enum Metric: String, Codable {
     case tokens, cost
     init(costTotal: Double) { self = costTotal > 0 ? .cost : .tokens }
-    var listLabel: String { self == .cost ? "by cost" : "by tokens" }
 }
 
 struct DashboardCache: Codable {

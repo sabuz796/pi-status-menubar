@@ -1,130 +1,10 @@
 import Cocoa
 import Security
 
-final class IconView: NSView {
-    let piLayer = CALayer() // white-tinted pi.png glyph
-    let ringLayer = CAShapeLayer() // static full ring: anchors the circle's center
-    let arcLayer = CAShapeLayer() // rotating sweep on top of the ring
-    let dotLayer = CAShapeLayer()
-    let canvas: CGFloat = 22 // standard menu bar icon height
-
-    // White-tinted pi.png: keep the asset's alpha as the shape, force RGB to
-    // white so the glyph matches other menu bar extras and stays legible on a
-    // dark bar. Premultiplied, so RGB must equal alpha, not 255.
-    static func whitePi() -> CGImage? {
-        guard let url = Bundle.main.url(forResource: "pi", withExtension: "png"),
-              let img = NSImage(contentsOf: url),
-              let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        let w = cg.width, h = cg.height
-        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
-                                  bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        guard let raw = ctx.data else { return nil }
-        let p = raw.bindMemory(to: UInt8.self, capacity: w * h * 4)
-        for i in stride(from: 0, to: w * h * 4, by: 4) {
-            let a = p[i + 3]
-            p[i] = a; p[i + 1] = a; p[i + 2] = a
-        }
-        return ctx.makeImage()
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        // Transparent to clicks: the status button must get them to open the menu.
-        return nil
-    }
-
-    override init(frame: NSRect) {
-        // 22px canvas: glyph + arc + dot all centered on (11,11).
-        // The π asset is 1.2:1 (bbox 448x374 in 512), so a 14px working
-        // glyph plus an 8.6 radius ring is the largest pair that clears
-        // each other; measured 0% arc/glyph overlap at these numbers.
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.addSublayer(piLayer)
-        layer?.addSublayer(ringLayer)
-        layer?.addSublayer(arcLayer)
-        layer?.addSublayer(dotLayer)
-        let scale = NSScreen.main?.backingScaleFactor ?? 2
-        piLayer.contents = IconView.whitePi()
-        piLayer.contentsGravity = .resizeAspect
-        piLayer.contentsScale = scale
-        piLayer.frame = bounds
-        // A lone 110° sweep reads as off-center: its visible mass sits in the
-        // upper right even though the circle is concentric (measured 2.8pt
-        // right / 4.3pt up of the glyph's bbox center). A faint full ring
-        // anchors the center so the sweep reads as motion around the glyph.
-        let full = CGMutablePath()
-        full.addEllipse(in: CGRect(x: 11 - 8.6, y: 11 - 8.6, width: 17.2, height: 17.2))
-        ringLayer.path = full
-        ringLayer.strokeColor = brand.withAlphaComponent(0.3).cgColor
-        ringLayer.fillColor = nil
-        ringLayer.lineWidth = 1.7
-        ringLayer.frame = bounds
-        ringLayer.contentsScale = scale
-        ringLayer.isHidden = true
-        let arc = CGMutablePath()
-        arc.addArc(center: CGPoint(x: 11, y: 11), radius: 8.6,
-                   startAngle: 0, endAngle: 110 * CGFloat.pi / 180, clockwise: false)
-        arcLayer.path = arc
-        arcLayer.strokeColor = brand.cgColor
-        arcLayer.fillColor = nil
-        arcLayer.lineWidth = 1.7
-        arcLayer.lineCap = .round
-        arcLayer.frame = bounds
-        arcLayer.contentsScale = scale
-        arcLayer.isHidden = true
-        dotLayer.fillColor = amber.cgColor
-        dotLayer.contentsScale = scale
-        dotLayer.frame = bounds
-        dotLayer.isHidden = true
-        show(mode: "idle")
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    private func setGlyph(size: CGFloat, opacity: Float) {
-        piLayer.frame = CGRect(x: (canvas - size) / 2, y: (canvas - size) / 2, width: size, height: size)
-        piLayer.opacity = opacity
-    }
-
-    // mode: idle | working(angle, alpha) | permission(scale)
-    func show(mode: String, angle: CGFloat = 0, alpha: CGFloat = 1, dotScale: CGFloat = 1) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        switch mode {
-        case "working":
-            setGlyph(size: 14, opacity: Float(0.95 * alpha))
-            ringLayer.isHidden = false
-            ringLayer.opacity = Float(alpha)
-            arcLayer.isHidden = false
-            arcLayer.opacity = Float(alpha)
-            // CALayer rotates about its anchor point (the layer center, which
-            // is the ring center), so no manual translate is needed. Adding one
-            // shifted the sweep off the ring as it turned (measured: arc drifted
-            // to radius 2.5-12.0pt at 45deg instead of holding 7.75-9.45pt).
-            arcLayer.setAffineTransform(CGAffineTransform(rotationAngle: angle))
-            dotLayer.isHidden = true
-        case "permission":
-            setGlyph(size: 14, opacity: 0)
-            ringLayer.isHidden = true
-            arcLayer.isHidden = true
-            dotLayer.isHidden = false
-            let d = 10 * dotScale
-            dotLayer.path = CGPath(ellipseIn: CGRect(x: 11 - d / 2, y: 11 - d / 2, width: d, height: d), transform: nil)
-        default:
-            setGlyph(size: 18.5, opacity: Float(0.92 * alpha))
-            ringLayer.isHidden = true
-            arcLayer.isHidden = true
-            dotLayer.isHidden = true
-        }
-        CATransaction.commit()
-    }
-}
-
 final class StatusController: NSObject {
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    lazy var iconView: IconView = {
-        let v = IconView(frame: NSRect(x: 0, y: 0, width: 22, height: 22))
+    lazy var iconView: BotView = {
+        let v = BotView()
         guard let button = statusItem.button else { return v }
         // Transparent placeholder reserves the 22px image slot in the
         // button layout; the live layers draw over it. Title flows right.
@@ -138,7 +18,7 @@ final class StatusController: NSObject {
     // NSButton insets its content and centers image + title as a group.
     func layoutIcon() {
         guard let button = statusItem.button else { return }
-        let size = iconView.canvas
+        let size = BotShape.canvas
         var slot = NSRect(x: 0, y: round((button.bounds.height - size) / 2), width: size, height: size)
         if let cell = button.cell as? NSButtonCell {
             let rect = cell.imageRect(forBounds: button.bounds)
@@ -150,13 +30,12 @@ final class StatusController: NSObject {
     }
 
     var pollTimer: Timer?
-    // 30fps animation timer driving layer transforms only (no image swaps,
-    // so no button relayout per frame). Idles at zero: the timer stops in
-    // idle/permission-settled states.
-    var animTimer: Timer?
-    var visualMode = "idle" // idle | working | permission
-    var modeEnteredAt = Date()
-    let popDuration = 0.2 // soft scale pop when a mode is entered
+    let touchBar = TouchBarController()
+    // The session the Touch Bar shows, so a tap there can focus it.
+    var touchBarLead: Session?
+    // The Touch Bar's own text settings, apart from the menu bar's.
+    var touchBarShowText = true
+    var touchBarShowTimer = true
 
     let launchedAt = Date()
     var notNeededSince: Date?
@@ -169,25 +48,31 @@ final class StatusController: NSObject {
     var keyMonitor: Any?
     // Global mouse monitor that dismisses the panel on an outside click.
     var outsideClickMonitor: Any?
-    var appearanceObservation: NSKeyValueObservation?
     private(set) lazy var menuPanel: MenuPanelViewController = {
-        let vc = MenuPanelViewController()
-        vc.rows = { [weak self] in
-            guard let self else { return ([], false, false, false, false) }
-            return (self.panelSessions(), self.showTimer, self.showLabel,
-                    self.cues.permissionEnabled, self.cues.doneEnabled)
+        let vc = MenuPanelViewController(store: dashboard)
+        vc.rows = { [weak self] in self?.panelSessions() ?? [] }
+        vc.settings = { [weak self] in
+            guard let self else { return .off }
+            return .init(showTimer: self.showTimer, showText: self.showLabel,
+                         permission: self.cues.permissionEnabled, finish: self.cues.doneEnabled,
+                         touchBar: TouchBarHardware.present
+                             ? .init(on: self.touchBar.isOn, showText: self.touchBarShowText,
+                                     showTimer: self.touchBarShowTimer)
+                             : nil)
         }
         vc.toggled = { [weak self] key in self?.toggleByKey(key) }
-        vc.previewed = { [weak self] tag in
-            self?.cues.preview(tag == 0 ? .permission : .done)
-        }
         vc.focusSessionRequested = { [weak self] id, app, pane, workspace, termProgram in
             self?.focusSession(id: id, app: app, pane: pane, workspace: workspace, termProgram: termProgram)
         }
-        vc.dashboardRequested = { [weak self] in self?.swapToDashboard() }
         vc.reportRequested = {
             guard let url = URL(string: issuesURL) else { return }
             NSWorkspace.shared.open(url)
+        }
+        // The About panel is a window: it needs the app active to come forward.
+        vc.aboutRequested = { [weak self] in
+            self?.closePanel()
+            if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
+            NSApp.orderFrontStandardAboutPanel(nil)
         }
         vc.quitRequested = { [weak self] in self?.quit() }
         return vc
@@ -198,10 +83,7 @@ final class StatusController: NSObject {
     var startedAt: Double = 0
     var lastTitleText: String? = nil
     let dashboard: DashboardStore
-    var dashboardPopover: DashboardPopoverController?
 
-    // Working spinner: thin arc orbiting the π, one revolution per cycle.
-    let arcPeriod = 1.1 // seconds per revolution
     var showTimer = true
     var showLabel = true
     let cues = CuePlayer()
@@ -218,6 +100,12 @@ final class StatusController: NSObject {
         if d.object(forKey: "showLabel") != nil { showLabel = d.bool(forKey: "showLabel") }
         if d.object(forKey: "permissionSound") != nil { cues.permissionEnabled = d.bool(forKey: "permissionSound") }
         if d.object(forKey: "doneSound") != nil { cues.doneEnabled = d.bool(forKey: "doneSound") }
+        if d.object(forKey: "touchBarText") != nil { touchBarShowText = d.bool(forKey: "touchBarText") }
+        if d.object(forKey: "touchBarTimer") != nil { touchBarShowTimer = d.bool(forKey: "touchBarTimer") }
+        // On by default where there is a Touch Bar; never touched where there is none.
+        if TouchBarHardware.present, d.object(forKey: "touchBar") == nil || d.bool(forKey: "touchBar") {
+            touchBar.setOn(true)
+        }
         // Write PID file for extension's appRunning() check
         makePrivateDirectory(stateRootDir)
         // The extension creates state.d on its first write, but the poll reads
@@ -231,8 +119,14 @@ final class StatusController: NSObject {
         statusItem.button?.action = #selector(togglePanel)
         statusItem.button?.target = self
         _ = iconView
-        iconView.show(mode: "idle")
-        render(label: "", animate: false, startedAt: 0)
+        iconView.mirrors = { [weak self] in self?.touchBar.mirrors ?? [] }
+        touchBar.tapped = { [weak self] in
+            guard let self, let s = self.touchBarLead else { return }
+            self.focusSession(id: s.id, app: s.terminalApp, pane: s.terminalWindowId,
+                              workspace: s.terminalWorkspaceId, termProgram: s.termProgram)
+        }
+        iconView.mirrorsChanged()
+        render(label: "", bot: .idle, startedAt: 0)
         let t = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         pollTimer = t
@@ -241,12 +135,6 @@ final class StatusController: NSObject {
         // A new launch voids a prior explicit Quit.
         try? FileManager.default.removeItem(atPath: quitIntentPath)
         ensureExtensionInstalled()
-        // A light or dark switch while the panel is open must not leave it
-        // painted in the old appearance. KVO is the documented way to watch
-        // NSApp.effectiveAppearance; there is no notification for it.
-        appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-            self?.panelPopover?.appearance = NSApp.effectiveAppearance
-        }
         // Warm the dashboard cache in the background so the first open renders
         // real numbers instead of the empty snapshot.
         dashboard.refresh()
@@ -327,6 +215,9 @@ final class StatusController: NSObject {
 
     func evaluate() {
         let now = Date().timeIntervalSince1970
+        // A real finished turn (the done cue), not a staleness timeout: only
+        // that earns the happy hop.
+        var finished = false
         for id in Array(sessions.keys) {
             guard var s = sessions[id] else { continue }
             // What a session file means lives in SessionReading; the mechanics
@@ -339,7 +230,10 @@ final class StatusController: NSObject {
                                                  processAlive: alive,
                                                  processStart: alive ? SessionRules.processStartTime(s.pid) : nil,
                                                  now: now)
-            if let cue = SessionRules.cueToPlay(reading, reaped: reaped) { cues.play(cue) }
+            if let cue = SessionRules.cueToPlay(reading, reaped: reaped) {
+                cues.play(cue)
+                if cue == .done { finished = true }
+            }
             if reaped {
                 try? FileManager.default.removeItem(atPath: (stateDir as NSString).appendingPathComponent(id + ".json"))
                 sessions[id] = nil
@@ -354,32 +248,34 @@ final class StatusController: NSObject {
         let lead = SessionReading.lead(Array(sessions.values), now: now)
         statusItem.button?.toolTip = lead.map { s in
             // Display only: the reading's cue is not used here.
-            let p = sessionParts(SessionReading.read(s, previous: nil, now: now))
-            return "\(p.glyph) \(p.name) — \(p.sub)"
+            let r = SessionReading.read(s, previous: nil, now: now)
+            return "\(r.glyph) \(r.name) — " + SessionReading.joined([r.sub, r.elapsed], separator: " · ")
         }
-        guard let lead = lead else { renderResting(); return }
-        switch lead.eff {
-        case "permission":
-            render(label: showLabel ? lead.label : "", animate: false, startedAt: 0, dot: true)
-        case "thinking", "tool":
+        if touchBar.isOn {
+            // The lead, or the newest session when all are idle.
+            touchBarLead = lead ?? sessions.values.max { $0.ts < $1.ts }
+            let r = touchBarLead.map { SessionReading.read($0, previous: nil, now: now) }
+            touchBar.update(text: TouchBarController.text(activity: r?.sub, elapsed: r?.elapsed ?? "",
+                                                          showText: touchBarShowText, showTimer: touchBarShowTimer))
+        }
+        guard let lead = lead else { renderResting(finished: finished); return }
+        switch SessionReading.botState(of: lead.eff) {
+        case .waiting:
+            render(label: showLabel ? lead.label : "", bot: .waiting, startedAt: 0)
+        case .working:
             let text = showLabel ? (lead.label.isEmpty ? "Working…" : lead.label) : ""
-            render(label: text, animate: true, startedAt: lead.startedAt)
-        default:
-            renderResting()
+            render(label: text, bot: .working, startedAt: lead.startedAt)
+        case .idle, .done:
+            renderResting(finished: finished)
         }
     }
 
-    func renderResting() { render(label: "", animate: false, startedAt: 0) }
+    func renderResting(finished: Bool = false) { render(label: "", bot: finished ? .done : .idle, startedAt: 0) }
 
     func checkLifecycle() {
         let now = Date()
         if now.timeIntervalSince(launchedAt) < launchGrace { return }
-        // An open dashboard pins the app: never quit out from under it.
-        if dashboardPopover?.isShown == true {
-            notNeededSince = nil
-            return
-        }
-        // The open panel pins the app the same way.
+        // An open panel pins the app: never quit out from under it.
         if panelPopover?.isShown == true {
             notNeededSince = nil
             return
@@ -400,69 +296,14 @@ final class StatusController: NSObject {
 
     // MARK: render
 
-    var reducedMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-
-    func render(label: String, animate: Bool, startedAt: Double, dot: Bool = false) {
+    // The bot animates itself; this only says which state to play and keeps
+    // the title and the icon's slot in step with it.
+    func render(label: String, bot: BotState, startedAt: Double) {
         activeBase = label
         self.startedAt = startedAt
-        let newMode = animate ? "working" : (dot ? "permission" : "idle")
-        if reducedMotion {
-            stopLink()
-            visualMode = newMode
-            modeEnteredAt = Date()
-            iconView.show(mode: newMode == "working" ? "idle" : newMode)
-            applyTitle()
-            return
-        }
-        if newMode != visualMode {
-            modeEnteredAt = Date()
-            visualMode = newMode
-            startLink()
-            // Soft pop on entry: scale the whole icon view briefly.
-            iconView.layer?.removeAnimation(forKey: "pop")
-            let pop = CABasicAnimation(keyPath: "transform.scale")
-            pop.fromValue = 0.85
-            pop.toValue = 1.0
-            pop.duration = popDuration
-            pop.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            iconView.layer?.add(pop, forKey: "pop")
-        } else if newMode == "idle" && animTimer == nil {
-            iconView.show(mode: "idle")
-        }
-        layoutIcon()
+        iconView.show(bot)
         applyTitle()
-    }
-
-    // MARK: display link
-
-    func startLink() {
-        guard animTimer == nil else { return }
-        let t = Timer(timeInterval: 1 / 30, repeats: true) { [weak self] _ in self?.drawFrame() }
-        RunLoop.main.add(t, forMode: .common)
-        animTimer = t
-    }
-
-    func stopLink() {
-        animTimer?.invalidate()
-        animTimer = nil
-    }
-
-    func drawFrame() {
-        let now = Date()
-        let t = now.timeIntervalSince(modeEnteredAt)
-        switch visualMode {
-        case "working":
-            // Angle from the wall clock: a slow frame never stutters.
-            iconView.show(mode: "working", angle: CGFloat(2 * Double.pi) * CGFloat(t / arcPeriod), alpha: 1)
-        case "permission":
-            // Gentle pulse while waiting; pop handled by the entry animation.
-            iconView.show(mode: "permission", dotScale: 1 + 0.12 * CGFloat(sin(2 * Double.pi * 2 * t)))
-        default:
-            iconView.show(mode: "idle")
-            stopLink()
-        }
         layoutIcon()
-        applyTitle()
     }
 
     func applyTitle() {
@@ -470,7 +311,7 @@ final class StatusController: NSObject {
         var text = activeBase
         if showTimer, startedAt > 0 {
             let clock = SessionReading.elapsed(max(0, Int(Date().timeIntervalSince1970 - startedAt)))
-            text = text.isEmpty ? clock : text + "  " + clock
+            text = SessionReading.joined([text, clock], separator: "  ")
         }
         guard text != lastTitleText else { return }
         lastTitleText = text
@@ -485,31 +326,6 @@ final class StatusController: NSObject {
             .font: NSFont.monospacedDigitSystemFont(ofSize: 0, weight: .regular),
         ]
         button.attributedTitle = NSAttributedString(string: " \(text)", attributes: attrs)
-    }
-
-// MARK: dashboard popover
-
-    func showDashboardPopover() {
-        guard let button = statusItem.button else { return }
-        if dashboardPopover == nil { dashboardPopover = DashboardPopoverController(store: dashboard) }
-        // The Dashboard is built from system controls (tab bar, segmented control)
-        // that cannot accept a first mouse themselves, so activating the app is
-        // what makes one click enough. It also lets .transient dismiss the popover.
-        if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
-        dashboardPopover?.show(relativeTo: button)
-    }
-
-    // Sonoma-style state parts come from the reading; color is the one part
-    // that stays here, because it is AppKit, not meaning.
-    func sessionParts(_ r: Reading) -> (glyph: String, name: String, sub: String, color: NSColor) {
-        switch r.effective {
-        case "permission":
-            return (r.glyph, r.name, r.sub, NSColor.systemRed)
-        case "thinking", "tool":
-            return (r.glyph, r.name, r.sub, NSColor.systemBlue)
-        default:
-            return (r.glyph, r.name, r.sub, NSColor.systemGray)
-        }
     }
 
     @objc func quit() {

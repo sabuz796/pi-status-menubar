@@ -1,21 +1,12 @@
 import Cocoa
 
 // Fills get their own colours per appearance. The label colours invert with the
-// appearance and are meant for text on the card, so painting one as a block
-// yields a light slab in dark mode with no room for text on top of it.
+// appearance and are meant for text, so painting one as a block yields a light
+// slab in dark mode with no room for text on top of it.
 enum Palette {
-    static let tileFill = dynamic(light: NSColor(white: 0, alpha: 0.05), dark: NSColor(white: 1, alpha: 0.07))
-    static let trackFill = dynamic(light: NSColor(white: 0, alpha: 0.08), dark: NSColor(white: 1, alpha: 0.11))
-    static let emptyTick = dynamic(light: NSColor(white: 0, alpha: 0.22), dark: NSColor(white: 1, alpha: 0.26))
-    static let hairline = dynamic(light: NSColor(white: 0, alpha: 0.09), dark: NSColor(white: 1, alpha: 0.11))
-    static let peakFill = NSColor.controlAccentColor.withAlphaComponent(0.92)
-
-    // System colours so every hue adapts to the appearance. Ordered so no two
-    // neighbours land in the same part of the wheel.
-    static let categorical: [NSColor] = [
-        .systemBlue, .systemGreen, .systemOrange, .systemPurple, .systemPink,
-        .systemTeal, .systemIndigo, .systemRed, .systemYellow,
-    ]
+    static let trackFill = dynamic(light: NSColor(white: 0, alpha: 0.07), dark: NSColor(white: 1, alpha: 0.09))
+    static let emptyTick = dynamic(light: NSColor(white: 0, alpha: 0.18), dark: NSColor(white: 1, alpha: 0.22))
+    static let peakFill = NSColor.controlAccentColor
 
     static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
         NSColor(name: nil) { appearance in
@@ -39,8 +30,6 @@ enum Format {
 
     static func cost(_ d: Double) -> String { String(format: "$%.2f", d) }
 
-    static func time(_ date: Date) -> String { timeFormatter.string(from: date) }
-
     static func value(_ tokenTotal: Int, _ costTotal: Double, _ metric: Metric) -> String {
         metric == .cost ? cost(costTotal) : tokens(tokenTotal)
     }
@@ -57,25 +46,9 @@ enum Format {
         magnitude(entry.tokens, entry.cost, metric)
     }
 
-    static func heroValue(_ snapshot: DashboardSnapshot) -> String {
-        value(snapshot.tokens.total, snapshot.cost.total, snapshot.metric)
-    }
-
-    static func perDay(_ snapshot: DashboardSnapshot) -> String {
-        let days = Double(max(1, snapshot.activeDays))
-        return snapshot.metric == .cost
-            ? cost(snapshot.cost.total / days)
-            : tokens(Int(Double(snapshot.tokens.total) / days))
-    }
-
-    static func today(_ snapshot: DashboardSnapshot) -> String {
-        guard let day = snapshot.days.first(where: { $0.day == dayKey }) else { return value(0, 0, snapshot.metric) }
-        return value(day.tokens, day.cost, snapshot.metric)
-    }
-
     static var dayKey: String { DayKey.key(Date()) }
 
-    // Day keys are "2026-10-17"; a chart row reads better as "17-Oct". Month
+    // Day keys are "2026-10-17"; an axis reads better as "17 Oct". Month
     // names stay English on purpose, like the keys themselves.
     static func shortDay(_ key: String) -> String {
         DayKey.date(key).map { shortDayFormatter.string(from: $0) } ?? key
@@ -83,7 +56,7 @@ enum Format {
 
     private static let shortDayFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.dateFormat = "d-MMM"
+        f.dateFormat = "d MMM"
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone.current
         return f
@@ -92,13 +65,6 @@ enum Format {
     private static let countFormatter: NumberFormatter = {
         let f = NumberFormatter()
         f.numberStyle = .decimal
-        return f
-    }()
-
-    private static let timeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateStyle = .none
-        f.timeStyle = .short
         return f
     }()
 
@@ -114,15 +80,10 @@ enum Format {
         NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: style).pointSize, weight: weight)
     }
 
-    static let heading = text(.subheadline, weight: .semibold)
-    static let tileValue = mono(.title2, weight: .semibold)
     static let rowText = text(.body)
-    static let rowTextStrong = text(.body, weight: .semibold)
-    static let rowValue = mono(.body, weight: .medium)
-    static let rowValueStrong = mono(.body, weight: .semibold)
-    static let detail = mono(.footnote)
+    static let rowTextStrong = text(.body, weight: .medium)
+    static let rowValue = mono(.callout)
     static let caption = text(.caption1)
-    static let chart = mono(.footnote)
 
     // The hero is the largest type in the panel, so its tracking is the tightest.
     static func hero(_ number: String) -> NSAttributedString {
@@ -135,161 +96,44 @@ enum Format {
     }
 }
 
-// The popover's own card. A plain system background, not a blur: the
-// dashboard is a reading surface, so a solid fill keeps the numbers legible.
-final class CardView: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.windowBackgroundColor.setFill()
-        dirtyRect.fill()
-    }
-}
-
-// The mark from the header of the reference: a rounded square holding the pi
-// glyph. Drawn as text rather than as a bitmap so it stays crisp at any size and
-// follows the appearance without a second asset.
-final class LogoView: NSView {
-    override var intrinsicContentSize: NSSize { NSSize(width: 26, height: 26) }
-
-    override func draw(_ dirtyRect: NSRect) {
-        Palette.trackFill.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        let glyph = NSAttributedString(string: "π", attributes: [
-            .font: NSFont.systemFont(ofSize: bounds.height * 0.66, weight: .semibold),
-            .foregroundColor: NSColor.labelColor,
-            .paragraphStyle: paragraph,
-        ])
-        let height = glyph.size().height
-        glyph.draw(in: NSRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height))
-    }
-
-    // The glyph colour is read at draw time, so only a redraw is needed.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-}
-
-final class SectionHeaderView: NSTextField {
-    init(_ text: String) {
-        super.init(frame: .zero)
-        stringValue = text
-        isEditable = false
-        isSelectable = false
-        isBordered = false
-        drawsBackground = false
-        font = Format.heading
-        textColor = .secondaryLabelColor
-    }
-    required init?(coder: NSCoder) { fatalError("not supported") }
-}
-
-// Caption top left, number bottom right, so numbers share a column across the grid.
-final class MetricTileView: NSView {
-    private let icon = NSImageView()
-    private let color: NSColor
-
-    init(caption: String, value: String, color: NSColor, symbol: String? = nil) {
-        self.color = color
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = 8
-        layer?.borderWidth = 1
-        icon.image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
-        icon.imageScaling = .scaleProportionallyDown
-        applyColors()
-        let captionField = NSTextField(labelWithString: caption)
-        captionField.font = Format.caption
-        captionField.textColor = .secondaryLabelColor
-        let valueField = NSTextField(labelWithString: value)
-        valueField.font = Format.tileValue
-        valueField.textColor = .labelColor
-        valueField.alignment = .right
-        for field in [icon, captionField, valueField] {
-            field.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(field)
-        }
-        NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            icon.centerYAnchor.constraint(equalTo: captionField.centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 15),
-            icon.heightAnchor.constraint(equalToConstant: 14),
-            captionField.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
-            captionField.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-            valueField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            valueField.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
-            valueField.topAnchor.constraint(greaterThanOrEqualTo: captionField.bottomAnchor, constant: 2),
-            valueField.leadingAnchor.constraint(greaterThanOrEqualTo: captionField.leadingAnchor),
-        ])
-    }
-
-    // A layer colour is resolved once, so it has to be reapplied by hand when
-    // the system switches between light and dark.
-    private func applyColors() {
-        layer?.backgroundColor = Palette.tileFill.cgColor
-        layer?.borderColor = Palette.hairline.cgColor
-        icon.contentTintColor = color
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        // Resolving the colours inside the new appearance is what makes a live
-        // light/dark switch repaint the layers, not just the first setup.
-        effectiveAppearance.performAsCurrentDrawingAppearance { applyColors() }
-    }
-
-    required init?(coder: NSCoder) { fatalError("not supported") }
+final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }
 
 // One row of a ranked list. The bar behind it is proportional to the value.
+// Only languages carry a mark: a mark that repeats on every row says nothing.
 struct RankedRow {
     var label: String
     var text: String
     var magnitude: Double
-    var detail: String?
-    var symbol: String?
     var mark: LanguageMarks.Mark?
+    var symbol: String?
 
-    init(_ label: String, _ text: String, _ magnitude: Double, detail: String? = nil,
-         symbol: String? = nil, mark: LanguageMarks.Mark? = nil) {
+    init(_ label: String, _ text: String, _ magnitude: Double,
+         mark: LanguageMarks.Mark? = nil, symbol: String? = nil) {
         self.label = label
         self.text = text
         self.magnitude = magnitude
-        self.detail = detail
-        self.symbol = symbol
         self.mark = mark
+        self.symbol = symbol
     }
 }
 
 final class RankedRowView: NSView {
     private let bar = NSView()
-    private let swatch = NSView()
     private let icon = NSImageView()
-    private let color: NSColor
+    private let row: RankedRow
     private let fraction: CGFloat
     private let leader: Bool
-    private let mark: LanguageMarks.Mark?
-    private let symbol: String?
 
-    init(row: RankedRow, fraction: CGFloat, leader: Bool, color: NSColor) {
+    init(row: RankedRow, fraction: CGFloat, leader: Bool) {
+        self.row = row
         self.fraction = fraction
         self.leader = leader
-        self.color = color
-        self.mark = row.mark
-        self.symbol = row.symbol
         super.init(frame: .zero)
         bar.wantsLayer = true
-        bar.layer?.cornerRadius = 4
-        swatch.wantsLayer = true
-        swatch.layer?.cornerRadius = 4
-        swatch.translatesAutoresizingMaskIntoConstraints = false
-        icon.imageScaling = .scaleProportionallyDown
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        swatch.addSubview(icon)
-        applyColors()
+        bar.layer?.cornerRadius = 6
         addSubview(bar)
-        addSubview(swatch)
 
         let label = NSTextField(labelWithString: row.label)
         label.font = leader ? Format.rowTextStrong : Format.rowText
@@ -298,65 +142,55 @@ final class RankedRowView: NSView {
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let value = NSTextField(labelWithString: row.text)
-        value.font = leader ? Format.rowValueStrong : Format.rowValue
-        value.textColor = .labelColor
+        value.font = Format.rowValue
+        value.textColor = .secondaryLabelColor
         value.alignment = .right
         value.setContentHuggingPriority(.required, for: .horizontal)
         value.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        for field in [label, value] {
-            field.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(field)
+        for v in [label, value] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(v)
         }
         var constraints = [
-            icon.centerXAnchor.constraint(equalTo: swatch.centerXAnchor),
-            icon.centerYAnchor.constraint(equalTo: swatch.centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 13),
-            icon.heightAnchor.constraint(equalToConstant: 13),
-            swatch.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            swatch.centerYAnchor.constraint(equalTo: label.centerYAnchor),
-            swatch.widthAnchor.constraint(equalToConstant: 17),
-            swatch.heightAnchor.constraint(equalToConstant: 17),
-            label.leadingAnchor.constraint(equalTo: swatch.trailingAnchor, constant: 7),
-            label.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+            heightAnchor.constraint(equalToConstant: 28),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
             label.trailingAnchor.constraint(lessThanOrEqualTo: value.leadingAnchor, constant: -8),
             value.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             value.firstBaselineAnchor.constraint(equalTo: label.firstBaselineAnchor),
         ]
-        if let detail = row.detail {
-            let line = NSTextField(labelWithString: detail)
-            line.font = Format.detail
-            line.textColor = .secondaryLabelColor
-            line.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(line)
+        if row.mark != nil || row.symbol != nil {
+            icon.imageScaling = .scaleProportionallyDown
+            icon.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(icon)
             constraints += [
-                line.leadingAnchor.constraint(equalTo: label.leadingAnchor),
-                line.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 1),
-                line.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
-                line.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+                icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+                icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+                icon.widthAnchor.constraint(equalToConstant: 14),
+                icon.heightAnchor.constraint(equalToConstant: 14),
+                label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
             ]
         } else {
-            constraints.append(label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6))
+            constraints.append(label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8))
         }
         NSLayoutConstraint.activate(constraints)
+        applyColors()
     }
     required init?(coder: NSCoder) { fatalError("not supported") }
 
+    // Layer colours are resolved once, so a light/dark switch reapplies them.
     private func applyColors() {
-        bar.layer?.backgroundColor = color.withAlphaComponent(0.22).cgColor
-        if let mark = mark {
-            // A real mark carries its own colour, so the badge behind it stays
-            // neutral and does not fight the logo.
+        // Neutral bars; the accent marks only the leader, like the chart's peak.
+        bar.layer?.backgroundColor = leader
+            ? NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+            : Palette.trackFill.cgColor
+        if let mark = row.mark {
             let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            icon.image = LanguageMarks.tinted(mark, dark: dark, size: 13)
+            icon.image = LanguageMarks.tinted(mark, dark: dark, size: 14)
             icon.contentTintColor = nil
-            swatch.layer?.backgroundColor = Palette.trackFill.cgColor
-        } else {
-            icon.image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
-            icon.contentTintColor = color
-            // A tinted badge behind a solid glyph, so the mark stays legible for
-            // every hue in the palette, including the light ones.
-            swatch.layer?.backgroundColor = color.withAlphaComponent(0.30).cgColor
+        } else if let symbol = row.symbol {
+            icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            icon.contentTintColor = .secondaryLabelColor
         }
     }
 
@@ -369,7 +203,7 @@ final class RankedRowView: NSView {
     // Motion needs no branch here.
     override func layout() {
         super.layout()
-        let width = fraction <= 0 ? 0 : max(2, fraction * bounds.width)
+        let width = fraction <= 0 ? 0 : max(4, fraction * bounds.width)
         bar.frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
     }
 }
@@ -391,10 +225,17 @@ final class RankedListView: NSView {
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
+        // An empty list says so, instead of leaving a blank area.
+        if rows.isEmpty {
+            let empty = NSTextField(labelWithString: "Nothing in this range yet")
+            empty.font = Format.rowText
+            empty.textColor = .secondaryLabelColor
+            stack.addArrangedSubview(empty)
+            stack.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+        }
         for (index, row) in rows.enumerated() {
             let fraction = maxValue > 0 ? CGFloat(row.magnitude / maxValue) : 0
-            let color = Palette.categorical[index % Palette.categorical.count]
-            let view = RankedRowView(row: row, fraction: fraction, leader: index == leader, color: color)
+            let view = RankedRowView(row: row, fraction: fraction, leader: index == leader)
             stack.addArrangedSubview(view)
             view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }

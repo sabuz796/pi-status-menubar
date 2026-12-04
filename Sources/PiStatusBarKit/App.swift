@@ -3,16 +3,15 @@ import Cocoa
 // PiStatusBar — tiny macOS menu bar companion for the Pi coding agent.
 // A Pi extension (extensions/pi-statusbar.ts) mirrors each live session into
 // ~/.pi/statusbar/state.d/<sessionId>.json. This app polls that folder and
-// renders one icon: spinning while any session works, a dot while one waits
-// on the user, resting otherwise. It quits itself when no session is live.
+// renders one bot: busy while any session works, hopping while one waits on
+// the user, resting otherwise. It quits itself when no session is live.
 //
 // The app lives in the package so `swift test` can cover the parts that do
 // not need a menu bar. The executable target calls PiStatusBarApp.main().
 
-// Icon view: a layer-hosted NSView inside the status button. Swapping
-// button.image 30x/sec forced a full button relayout + title re-render
-// each frame (~8% CPU); here the π + arc are persistent CALayers — the
-// animation only mutates arcLayer.rotation, which the GPU composites.
+// The bot is a layer-hosted view inside the status button (Bot/BotView.swift).
+// Swapping button.image every frame forced a full button relayout and title
+// re-render (~8% CPU); a persistent shape layer only gets a new path.
 public enum PiStatusBarApp {
     public static func main() {
         // One instance only: a second launch wakes the running one and quits.

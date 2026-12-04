@@ -16,6 +16,22 @@ _Avoid_: evaluation, assessment, render
 The one session the menu bar item shows when several are live, picked by the reading rule of the SessionReading module: permission outranks working, working outranks idle, ties break by recency.
 _Avoid_: top session, current session, priority session
 
+**Bot**:
+The animated mark that stands for a session: in the menu bar for the lead session, on the Touch Bar, and on each row of the Now view. Drawn from a bot state, never from the session state directly.
+_Avoid_: icon, π, mascot
+
+**Bot state**:
+What the bot plays: working (thinking or tool), waiting (permission), idle (everything else), and done, the one happy hop owed to a finished turn's cue rather than to any session state. Mapped from the effective state in one place, the SessionReading module.
+_Avoid_: mode, status, animation
+
+**Now view**:
+The panel view of the live sessions, one row each, waiting first, then working, then idle, ties by recency, with today's totals beneath.
+_Avoid_: session list, home
+
+**Dashboard**:
+The panel view of usage over a chosen range: tokens, days, and the ranked models, projects, languages and tools. Built from Pi's session transcripts and kept in the dashboard cache, never from state files.
+_Avoid_: stats, usage tab
+
 **Reported state**:
 The state a session's file reported on the previous reading, kept by the app per session id. Reported state is what makes transitions audible; a session seen for the very first time is never announced.
 _Avoid_: last state, previous state, before-state

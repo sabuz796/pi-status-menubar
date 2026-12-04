@@ -23,7 +23,12 @@ mkdir -p "$APP/Contents/MacOS"
 echo "Building universal binary (arm64 + x86_64)…"
 # Swift Package Manager builds the same code as `swift test` uses, so the
 # shipped app and the tested library can never drift apart.
-swift build -c release --arch arm64 --arch x86_64
+# SwiftPM links with --sysroot, so the binary records the deployment target
+# (13.0) as its SDK and AppKit falls back to the pre-Liquid Glass look. Record
+# the SDK actually used, so the system popover gets the current material.
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+swift build -c release --arch arm64 --arch x86_64 \
+  -Xlinker -platform_version -Xlinker macos -Xlinker 13.0 -Xlinker "$SDK_VERSION"
 BIN_SRC=""
 for candidate in .build/out/Products/Release/PiStatusBar .build/apple/Products/Release/PiStatusBar .build/release/PiStatusBar; do
   if [[ -f "$candidate" ]]; then BIN_SRC="$candidate"; break; fi
