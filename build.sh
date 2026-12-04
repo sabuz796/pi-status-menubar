@@ -26,9 +26,10 @@ echo "Building universal binary (arm64 + x86_64)…"
 # SwiftPM links with --sysroot, so the binary records the deployment target
 # (13.0) as its SDK and AppKit falls back to the pre-Liquid Glass look. Record
 # the SDK actually used, so the system popover gets the current material.
+# vtool stamps it after linking: newer SwiftPM hands -Xlinker flags to clang
+# raw on universal builds, which rejects -platform_version.
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
-swift build -c release --arch arm64 --arch x86_64 \
-  -Xlinker -platform_version -Xlinker macos -Xlinker 13.0 -Xlinker "$SDK_VERSION"
+swift build -c release --arch arm64 --arch x86_64
 BIN_SRC=""
 for candidate in .build/out/Products/Release/PiStatusBar .build/apple/Products/Release/PiStatusBar .build/release/PiStatusBar; do
   if [[ -f "$candidate" ]]; then BIN_SRC="$candidate"; break; fi
@@ -37,7 +38,7 @@ if [[ -z "$BIN_SRC" ]]; then
   echo "error: SwiftPM did not produce a PiStatusBar binary" >&2
   exit 1
 fi
-cp "$BIN_SRC" "$BIN"
+vtool -set-build-version macos 13.0 "$SDK_VERSION" -replace -output "$BIN" "$BIN_SRC"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
