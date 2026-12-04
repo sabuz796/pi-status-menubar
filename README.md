@@ -11,7 +11,9 @@ finished. No window to open. No dock icon. Nothing to keep in the foreground.
  ●        ← the menu bar bot: busy while working, hops when it needs you
 ```
 
-![Pi Status Bar: the menu bar bot and the panel with its Now and Dashboard views](images/showcase.gif)
+![Pi Status Bar: the bot working in the menu bar, hopping when Pi needs you, and the panel with its Now and Dashboard views](images/demo.gif)
+
+[Watch it with sound (MP4, 20 s)](images/demo.mp4)
 
 ## What you get
 

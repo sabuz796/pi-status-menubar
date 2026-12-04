@@ -6,3 +6,5 @@ build/
 .agents/
 # Local handoff notes, not published
 docs/HANDOFF.md
+# Launch-video output from the brag skill (local)
+brag-output*/
