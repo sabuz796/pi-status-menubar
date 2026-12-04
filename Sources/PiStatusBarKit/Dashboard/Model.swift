@@ -1,42 +1,25 @@
 import Foundation
 
 struct TokenTotals: Codable, Equatable {
-    var input = 0, output = 0, cacheRead = 0, cacheWrite = 0, reasoning = 0
     var total = 0
     var records = 0
 
     static func + (a: TokenTotals, b: TokenTotals) -> TokenTotals {
-        TokenTotals(
-            input: a.input + b.input,
-            output: a.output + b.output,
-            cacheRead: a.cacheRead + b.cacheRead,
-            cacheWrite: a.cacheWrite + b.cacheWrite,
-            reasoning: a.reasoning + b.reasoning,
-            total: a.total + b.total,
-            records: a.records + b.records
-        )
+        TokenTotals(total: a.total + b.total, records: a.records + b.records)
     }
 }
 
 struct CostTotals: Codable, Equatable {
-    var input = 0.0, output = 0.0, cacheRead = 0.0, cacheWrite = 0.0, total = 0.0
+    var total = 0.0
 
     static func + (a: CostTotals, b: CostTotals) -> CostTotals {
-        CostTotals(
-            input: a.input + b.input,
-            output: a.output + b.output,
-            cacheRead: a.cacheRead + b.cacheRead,
-            cacheWrite: a.cacheWrite + b.cacheWrite,
-            total: a.total + b.total
-        )
+        CostTotals(total: a.total + b.total)
     }
 }
 
 // One day of one transcript. Every dimension is scoped to the day so a range
 // filter can rebuild any view without touching the files again.
 struct DayBucket: Codable, Equatable {
-    var messages = 0
-    var assistantMessages = 0
     var tokens = TokenTotals()
     var cost = CostTotals()
     var byModel: [String: TokenTotals] = [:]
@@ -46,8 +29,6 @@ struct DayBucket: Codable, Equatable {
 
     static func + (a: DayBucket, b: DayBucket) -> DayBucket {
         var out = DayBucket()
-        out.messages = a.messages + b.messages
-        out.assistantMessages = a.assistantMessages + b.assistantMessages
         out.tokens = a.tokens + b.tokens
         out.cost = a.cost + b.cost
         for (k, v) in a.byModel { out.byModel[k] = (out.byModel[k] ?? TokenTotals()) + v }
@@ -87,8 +68,10 @@ enum StatsRange: String, Codable, CaseIterable {
 }
 
 struct FileContribution: Codable, Equatable {
-    var sessionId = ""
     var cwd = ""
+    // A subagent run: its header names a parentSession. It adds tokens and
+    // cost but is not a session of its own.
+    var child = false
     // Keyed "yyyy-MM-dd" in the local calendar. Rows with no usable timestamp
     // land under "", which every bounded range excludes by construction.
     var byDay: [String: DayBucket] = [:]
@@ -99,12 +82,11 @@ struct FileCursor: Codable, Equatable {
     var offset: Int64
     var size: Int64
     // When this transcript last changed (nothing written for this long marks
-    // the contribution cold enough to prune). Missing in pre-existing caches;
-    // the loader backfills it from the cache's savedAt date.
-    var lastChanged: Date = .distantPast
+    // the contribution cold enough to prune).
+    var lastChanged: Date
     // The file's modification date at scan time. Same size but a newer date
     // means the file was rewritten in place, and the content must be re-read.
-    var mtime: Date = .distantPast
+    var mtime: Date
 }
 
 struct RankedEntry: Codable, Equatable {
@@ -127,17 +109,14 @@ struct LanguageEntry: Codable, Equatable {
 }
 
 struct DashboardSnapshot: Codable, Equatable {
-    var generatedAt = Date()
     var range: StatsRange = .all
-    var sessions = 0, messages = 0, assistantMessages = 0, activeDays = 0
+    var sessions = 0, activeDays = 0
     var tokens = TokenTotals(), cost = CostTotals()
     var days: [DayUsage] = []
     var models: [RankedEntry] = []
     var projects: [RankedEntry] = []
     var languages: [LanguageEntry] = []
     var tools: [RankedEntry] = []
-    var usageRecords = 0
-    var filesScanned = 0
     var metric: Metric { Metric(costTotal: cost.total) }
 }
 
@@ -147,7 +126,7 @@ enum Metric: String, Codable {
 }
 
 struct DashboardCache: Codable {
-    var version = 2
+    var version = 3
     var timeZoneIdentifier: String
     var range: StatsRange = .all
     var savedAt: Date

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Local mirror of .github/workflows/ci.yml. Run before opening a PR.
-# --docs runs only the state-file schema and README checks (used by CI).
+# The check list CI and the release job run. Run it before opening a PR.
+# --docs runs only the state-file schema and README checks.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

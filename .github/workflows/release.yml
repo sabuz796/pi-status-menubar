@@ -23,20 +23,8 @@ jobs:
 
       # A tag is the only thing that ships, so the same checks CI runs on a
       # push must run here too: no tag may publish code that never passed.
-      - name: Install TypeScript toolchain
-        run: npm ci --no-audit --no-fund
-
-      - name: Swift tests
-        run: swift test
-
-      - name: TypeScript type check
-        run: npx tsc --noEmit
-
-      - name: Run extension tests
-        run: node tests/extension.test.mjs
-
-      - name: Check docs and state-file schema
-        run: ./scripts/check.sh --docs
+      - name: Checks
+        run: ./scripts/check.sh
 
       - name: Build DMG
         run: |

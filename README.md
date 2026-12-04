@@ -110,7 +110,8 @@ own text colour, so it is black on a light bar and white on a dark one.
   and then spins or flips. The text next to it says what is happening (`Editing`, `Running command`,
   …) with a timer of how long the turn has been going.
 - **Waiting** (Pi needs your approval): it looks up at you and hops.
-- **Done** (a turn just finished): a few happy hops with smiling eyes.
+- **Done** (a turn just finished): a few happy hops with smiling eyes. A turn you stop with Esc
+  goes straight back to idle, with no hops and no sound.
 - **Idle**: it breathes, glances around and blinks.
 
 With Reduce Motion on, it holds one still pose per state and only blinks.
@@ -147,7 +148,8 @@ removes them, the Touch Bar bot goes away and the rest of the app keeps working.
 
 The **Dashboard** reads your Pi session history and shows totals for Today, 7 days, 30 days or all time:
 tokens used, cost, sessions, active days, tokens per day, and a ranking by model, project, language
-or tool. It reads the history in the background and caches the result, so opening it is fast.
+or tool. Subagent runs add their tokens and cost but do not count as sessions of their own. It reads
+the history in the background and caches the result, so opening it is fast.
 
 ## How it works
 
@@ -242,7 +244,7 @@ land untested.
 | `extensions/pi-statusbar.ts` | The Pi extension that writes the session files |
 | `tools/AppIcon/main.swift` | Renders `images/app-icon.svg` into an `.iconset`; `build.sh` makes the `.icns` |
 | `tests/` | The package tests, their session fixtures and the extension state machine |
-| `scripts/check.sh` | Local mirror of CI: build, tests, typecheck, schema/docs checks |
+| `scripts/check.sh` | The checks CI runs: build, tests, typecheck, schema/docs checks |
 | `.githooks/pre-commit` | Staged whitespace and shell syntax check |
 | `CODING_STANDARDS.md` | Review rules for this repo |
 | `build.sh` | Builds the app, both chip kinds, plus the icon and an optional DMG |
@@ -257,16 +259,15 @@ git tag v0.1.0 && git push origin v0.1.0
 
 The Release workflow then runs the tests, builds the app, writes a `.dmg` and its SHA-256, verifies
 the app signature, and publishes them as a GitHub release. `PISTATUS_VERSION=0.1.0 ./build.sh`
-overrides the version by hand for a local build. CI runs on every push to `main`: it builds and
-tests the Swift package, then type-checks the extension and runs its tests.
+overrides the version by hand for a local build. CI runs `./scripts/check.sh` on every push to
+`main`, then builds the app and verifies its signature.
 
 **House rules.** `AGENTS.md` is the project map; `CODING_STANDARDS.md` is what
 reviews enforce.
 
 ## Contributing
 
-Issues and pull requests are welcome. CI runs the Swift type check and the test programs in
-`tests/`; run them the way `.github/workflows/ci.yml` does before opening a PR.
+Issues and pull requests are welcome. CI runs `./scripts/check.sh`; run it before opening a PR.
 
 ## Credits
 

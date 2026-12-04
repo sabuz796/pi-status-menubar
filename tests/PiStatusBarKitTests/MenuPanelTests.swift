@@ -23,9 +23,9 @@ final class MenuPanelTests: XCTestCase {
                        "started": started], id: id)
     }
 
-    private func row(_ id: String, _ bot: BotState, _ activity: String,
-                     _ elapsed: String) -> MenuPanelViewController.SessionRow {
-        (bot, id, activity, elapsed, id, "", "", "", "")
+    private func row(_ id: String, _ bot: BotState, _ activity: String, _ elapsed: String,
+                     name: String? = nil, focusHint: String = "") -> MenuPanelViewController.SessionRow {
+        (bot, name ?? id, activity, elapsed, id, focusHint)
     }
 
     // MARK: panelRows
@@ -52,6 +52,18 @@ final class MenuPanelTests: XCTestCase {
         XCTAssertEqual(second.map(\.elapsed), ["", "", ""])
     }
 
+    func testFocusHintFollowsTheTerminalTarget() {
+        let pane = Session(json: ["state": "idle", "ts": now, "terminalApp": "tmux",
+                                  "terminalWindowId": "%3", "term_program": "iTerm.app"], id: "pane")
+        let app = Session(json: ["state": "idle", "ts": now, "term_program": "iTerm.app"], id: "app")
+        let none = Session(json: ["state": "idle", "ts": now, "term_program": "Calculator"], id: "none")
+        XCTAssertEqual(StatusController.focusHint(pane), "Focus this session in tmux", "a pane id wins")
+        XCTAssertEqual(StatusController.focusHint(app), "Bring iTerm to the front")
+        XCTAssertEqual(StatusController.focusHint(none), "", "no known target, no hint")
+        XCTAssertEqual(StatusController.panelRows([pane], now: now).map(\.focusHint),
+                       ["Focus this session in tmux"])
+    }
+
     // MARK: refreshSessions
 
     func testRefreshUpdatesRowsInPlaceUntilTheOrderChanges() throws {
@@ -62,12 +74,19 @@ final class MenuPanelTests: XCTestCase {
         _ = vc.view
         XCTAssertEqual(vc.sessionOrder, ["a", "b"])
         let firstRow = try XCTUnwrap(vc.sessionViews["a"]?.row)
+        XCTAssertNil(firstRow.toolTip, "no target, no tooltip")
 
-        // Second tick, same order: the same views, new text.
-        current = [row("a", .working, "Reading file", "6s"), row("b", .waiting, "Awaiting input", "")]
+        // Second tick, same order: the same views, new text and a new target.
+        current = [row("a", .working, "Reading file", "6s", name: "renamed",
+                       focusHint: "Focus this session in tmux"),
+                   row("b", .waiting, "Awaiting input", "")]
         vc.refreshSessions(current)
         let a = try XCTUnwrap(vc.sessionViews["a"])
         XCTAssertTrue(a.row === firstRow, "an unchanged order keeps the row")
+        XCTAssertEqual(a.name.stringValue, "renamed")
+        XCTAssertEqual(a.row.toolTip, "Focus this session in tmux")
+        XCTAssertEqual(a.row.accessibilityLabel(), "renamed")
+        XCTAssertEqual(a.row.accessibilityHelp(), "Focus this session in tmux")
         XCTAssertEqual(a.activity.stringValue, "Reading file")
         XCTAssertEqual(a.elapsed.stringValue, "6s")
         XCTAssertEqual(a.row.accessibilityValue() as? String, "Reading file, 6s")
@@ -80,5 +99,18 @@ final class MenuPanelTests: XCTestCase {
         XCTAssertEqual(vc.sessionOrder, ["b", "a"])
         XCTAssertFalse(vc.sessionViews["a"]?.row === firstRow, "a new order rebuilds the rows")
         XCTAssertEqual(vc.sessionViews["a"]?.activity.stringValue, "Reading file")
+    }
+
+    // The click hands over only the id; StatusController reads the session's
+    // current terminal target at that moment.
+    func testClickingARowRequestsFocusById() throws {
+        let vc = MenuPanelViewController(store: DashboardStore(cachePath: base + "/cache.json",
+                                                               sessionRoot: base + "/sessions"))
+        vc.rows = { [self.row("a", .idle, "Idle", "")] }
+        var requested: [String] = []
+        vc.focusSessionRequested = { requested.append($0) }
+        _ = vc.view
+        try XCTUnwrap(vc.sessionViews["a"]?.row.activate)()
+        XCTAssertEqual(requested, ["a"])
     }
 }

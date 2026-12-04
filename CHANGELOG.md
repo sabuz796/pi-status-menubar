@@ -2,6 +2,21 @@
 
 Versions are tags on this repository. Only released versions are listed here, newest first. The installed app is what each entry describes; build-internal work and documentation-only commits are left out unless they change what the app or its installer does.
 
+## [0.1.0]
+
+The bot release.
+
+- The π in the menu bar is now a small animated bot. It is busy while Pi works, hops while Pi waits for you, cheers when a turn finishes, and breathes when idle. With Reduce Motion on, it holds one still pose per state.
+- One panel with two views, **Now** and **Dashboard**, replaces the separate dashboard window. Settings, Report a Bug, About and Quit sit in a ⋯ menu. On macOS 26 the panel uses the system Liquid Glass look.
+- On a MacBook Pro with a Touch Bar, the bot also sits in the Control Strip. Tap it for the current step and timer; tap that to jump to the session. It can be turned off in the ⋯ menu.
+- Pressing Esc to stop a turn no longer plays the done sound or makes the bot cheer.
+- A tool that runs other tools (for example a codemode script) keeps its own label instead of flipping to "Thinking…" partway through.
+- A `/name` rename shows up right away, even while the session is idle and the panel is open.
+- Clicking a session row uses its current terminal pane, so a retry after a moved tmux pane works without reopening the panel.
+- Dashboard: subagent runs add their tokens and cost but no longer count as sessions. With many transcripts growing at once, none of them is left behind. The first open after updating rescans your history once.
+- Corrupt numbers in a session file can no longer crash the app or keep a dead session on screen.
+- The app no longer rewrites its log at startup, which could damage records.
+
 ## [0.0.3]
 
 Security and privacy release.
@@ -24,6 +39,7 @@ Security and privacy release.
 
 - Initial release: menu bar item with live Pi session state, panel, click-to-focus, dashboard, Homebrew cask and DMG install.
 
+[0.1.0]: https://github.com/sabuz796/pi-status-menubar/releases/tag/v0.1.0
 [0.0.3]: https://github.com/sabuz796/pi-status-menubar/releases/tag/v0.0.3
 [0.0.2]: https://github.com/sabuz796/pi-status-menubar/releases/tag/v0.0.2
 [0.0.1]: https://github.com/sabuz796/pi-status-menubar/releases/tag/v0.0.1

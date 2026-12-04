@@ -402,12 +402,6 @@ async function detectPaneAsync(): Promise<PaneHint | null | undefined> {
 	if (tmux) return tmux;
 	const cmux = paneFromCmux((await execOut("cmux", ["identify"])) ?? "");
 	if (cmux) return cmux;
-	// Same fallback as above: cmux's panes are tmux panes, so the tmux pane id
-	// is still the right target when cmux owns the server.
-	if (await execOut("which", ["cmux"])) {
-		if (tmuxOut === null) return undefined;
-		return paneFromTmux(tmuxOut, ancestors, "cmux");
-	}
 	return null;
 }
 
@@ -538,10 +532,13 @@ export default function (pi: ExtensionAPI) {
 		"turn_start",
 		safe((ctx) => writeState(ctx, pi, "thinking", "Thinking…", { started: true })),
 	);
-	pi.on(
-		"tool_execution_end",
-		safe((ctx) => writeState(ctx, pi, "thinking", "Thinking…", { started: true })),
-	);
+	// Skip nested ends too: the parent tool is still running.
+	pi.on("tool_execution_end", async (event, ctx) => {
+		try {
+			if (event.parentToolCallId) return;
+			writeState(ctx, pi, "thinking", "Thinking…", { started: true });
+		} catch {}
+	});
 
 	// Tool starts: label per tool, keep the clock. Skip nested calls
 	// (parentToolCallId set) - the parent tool already owns the label.
@@ -585,6 +582,20 @@ export default function (pi: ExtensionAPI) {
 			else writeState(ctx, pi, "done", "Done", { started: true });
 		} catch {}
 	});
+
+	// A /name rename must reach an idle session's file now, not at its next
+	// write. Only the name changes, so a prompt's permission state and the
+	// turn clock survive; a shut-down session (no file) stays gone.
+	pi.on(
+		"session_info_changed",
+		safe((ctx) => {
+			const id = sessionIdOf(ctx);
+			const prev = readPrev(id);
+			if (typeof prev.state !== "string") return;
+			writeAtomic(statePath(id), { ...prev, sessionName: pi.getSessionName() || "",
+				ts: Math.floor(Date.now() / 1000) } as StatusFile);
+		}),
+	);
 
 	// Session gone: drop the file so the session leaves the aggregate.
 	pi.on("session_shutdown", async (_event, ctx) => {

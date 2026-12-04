@@ -81,9 +81,14 @@ extension StatusController {
             let pa = SessionReading.priority(of: a.1.effective), pb = SessionReading.priority(of: b.1.effective)
             return pa == pb ? a.0.ts > b.0.ts : pa > pb
         }.map { s, r in
-            (SessionReading.botState(of: r.effective), r.name, r.sub, r.elapsed, s.id,
-             s.terminalApp, s.terminalWindowId, s.terminalWorkspaceId, s.termProgram)
+            (SessionReading.botState(of: r.effective), r.name, r.sub, r.elapsed, s.id, focusHint(s))
         }
+    }
+
+    // A pane id is an exact target; without one the terminal app is raised.
+    static func focusHint(_ s: Session) -> String {
+        if !s.terminalWindowId.isEmpty { return "Focus this session in \(s.terminalApp)" }
+        return terminalAppName(s.termProgram).map { "Bring \($0) to the front" } ?? ""
     }
 
     // ⌘D: the Dashboard view of the same popover.
@@ -232,13 +237,14 @@ extension StatusController {
         let errPipe = Pipe()
         p.standardOutput = FileHandle.nullDevice
         p.standardError = errPipe
+        // Set before run(): a fast command can exit before a later assignment.
+        let sem = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in sem.signal() }
         do {
             try p.run()
         } catch {
             return (-1, "")
         }
-        let sem = DispatchSemaphore(value: 0)
-        p.terminationHandler = { _ in sem.signal() }
         if sem.wait(timeout: .now() + 2) == .timedOut {
             p.terminate()
             p.waitUntilExit()

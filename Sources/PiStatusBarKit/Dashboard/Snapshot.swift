@@ -17,11 +17,9 @@ func cutoffDay(for range: StatsRange, now: Date = Date()) -> String? {
 // range therefore needs no rescan and nothing can drift, because no total is
 // ever adjusted, only rebuilt.
 func buildSnapshot(_ contributions: [FileContribution], range: StatsRange,
-                   filesScanned: Int, now: Date = Date()) -> DashboardSnapshot {
+                   now: Date = Date()) -> DashboardSnapshot {
     var snapshot = DashboardSnapshot()
-    snapshot.generatedAt = now
     snapshot.range = range
-    snapshot.filesScanned = filesScanned
 
     let cutoff = cutoffDay(for: range, now: now)
     // An empty key holds rows with no usable timestamp, so a bounded range drops
@@ -41,13 +39,12 @@ func buildSnapshot(_ contributions: [FileContribution], range: StatsRange,
     for contribution in contributions {
         let kept = contribution.byDay.filter { included($0.key) }
         guard !kept.isEmpty else { continue }
-        if !contribution.cwd.isEmpty { sessions += 1 }
+        let isSession = !contribution.cwd.isEmpty && !contribution.child
+        if isSession { sessions += 1 }
 
         var projectTokens = 0
         var projectCost = 0.0
         for (day, bucket) in kept {
-            snapshot.messages += bucket.messages
-            snapshot.assistantMessages += bucket.assistantMessages
             snapshot.tokens = snapshot.tokens + bucket.tokens
             snapshot.cost = snapshot.cost + bucket.cost
 
@@ -80,13 +77,12 @@ func buildSnapshot(_ contributions: [FileContribution], range: StatsRange,
             var project = projects[contribution.cwd] ?? Accumulator()
             project.tokens += projectTokens
             project.cost += projectCost
-            project.count += 1
+            if isSession { project.count += 1 }
             projects[contribution.cwd] = project
         }
     }
 
     snapshot.sessions = sessions
-    snapshot.usageRecords = snapshot.tokens.records
     snapshot.activeDays = days.values.filter { $0.tokens > 0 || $0.cost > 0 }.count
 
     let byCost = snapshot.metric == .cost

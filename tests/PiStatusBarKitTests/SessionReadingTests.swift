@@ -192,12 +192,19 @@ final class SessionReadingTests: XCTestCase {
     }
 
     func testFinishedTurnSounds() {
-        XCTAssertEqual(SessionReading.cue(from: "thinking", to: "idle"), .done, "turn finished")
-        XCTAssertEqual(SessionReading.cue(from: "tool", to: "idle"), .done, "tool finished and went idle")
-        XCTAssertEqual(SessionReading.cue(from: "permission", to: "idle"), .done, "answered, then finished")
-        // The extension reports a finished turn as "done"; it counts as idle.
+        // The extension reports a finished run as "done".
         XCTAssertEqual(SessionReading.cue(from: "thinking", to: "done"), .done, "turn finished and reported done")
+        XCTAssertEqual(SessionReading.cue(from: "tool", to: "done"), .done, "tool finished and reported done")
         XCTAssertEqual(SessionReading.cue(from: "permission", to: "done"), .done, "answered, then finished and reported done")
+        XCTAssertNil(SessionReading.cue(from: "done", to: "done"), "a rewrite of done does not repeat")
+        XCTAssertNil(SessionReading.cue(from: "done", to: "idle"), "done settling to idle is not a second finish")
+    }
+
+    func testAbortedTurnStaysSilent() {
+        // The extension writes "idle" when the user aborts a run with Esc.
+        XCTAssertNil(SessionReading.cue(from: "thinking", to: "idle"), "aborted while thinking")
+        XCTAssertNil(SessionReading.cue(from: "tool", to: "idle"), "aborted while a tool ran")
+        XCTAssertNil(SessionReading.cue(from: "permission", to: "idle"), "aborted at the prompt")
     }
 
     func testEverythingElseStaysSilent() {

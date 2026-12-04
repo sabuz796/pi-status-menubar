@@ -131,10 +131,10 @@ enum PanelTab: Int {
 
 final class MenuPanelViewController: NSViewController {
     // bot is SessionReading.botState of the session's effective state; activity
-    // is the reading's one-line text.
+    // is the reading's one-line text; focusHint is the row's tooltip, empty
+    // when the session has no terminal to focus.
     typealias SessionRow = (bot: BotState, name: String, activity: String, elapsed: String, id: String,
-                            terminalApp: String, terminalWindowId: String, terminalWorkspaceId: String,
-                            termProgram: String)
+                            focusHint: String)
 
     struct TouchBarSettings {
         var on: Bool
@@ -159,7 +159,7 @@ final class MenuPanelViewController: NSViewController {
     var rows: () -> [SessionRow] = { [] }
     var settings: () -> Settings = { .off }
     var toggled: (String) -> Void = { _ in }
-    var focusSessionRequested: (String, String, String, String, String) -> Void = { _, _, _, _, _ in }
+    var focusSessionRequested: (String) -> Void = { _ in }
     var reportRequested: () -> Void = {}
     var aboutRequested: () -> Void = {}
     var quitRequested: () -> Void = {}
@@ -171,8 +171,8 @@ final class MenuPanelViewController: NSViewController {
     private let stats: StatsView
     private var statsTimer: Timer?
     // Session row views that tick() keeps current while the panel is open.
-    private(set) var sessionViews: [String: (mark: SessionMarkView, activity: NSTextField, elapsed: NSTextField,
-                                             row: PanelHoverRow)] = [:]
+    private(set) var sessionViews: [String: (mark: SessionMarkView, name: NSTextField, activity: NSTextField,
+                                             elapsed: NSTextField, row: PanelHoverRow)] = [:]
 
     init(store: DashboardStore) {
         self.store = store
@@ -367,7 +367,8 @@ final class MenuPanelViewController: NSViewController {
         v.widthAnchor.constraint(equalTo: nowView.widthAnchor).isActive = true
     }
 
-    // Activity text, mark and clock move together, in place, on every tick.
+    // Name, activity text, mark, clock and focus hint move together, in place,
+    // on every tick.
     func refreshSessions(_ sessions: [SessionRow]) {
         guard isViewLoaded, !nowView.isHidden else { return }
         // A session that starts or ends, or a new order, needs a rebuild.
@@ -375,10 +376,11 @@ final class MenuPanelViewController: NSViewController {
         for s in sessions {
             guard let v = sessionViews[s.id] else { continue }
             v.mark.show(s.bot)
+            v.name.stringValue = s.name
             v.activity.stringValue = s.activity
             v.activity.textColor = s.bot == .waiting ? .labelColor : .secondaryLabelColor
             v.elapsed.stringValue = s.elapsed
-            v.row.setAccessibilityValue(spoken(s))
+            describe(v.row, s)
         }
     }
 
@@ -388,23 +390,21 @@ final class MenuPanelViewController: NSViewController {
         SessionReading.joined([s.activity, s.elapsed], separator: ", ")
     }
 
-    private func sessionRow(_ s: SessionRow) -> NSView {
-        let row = PanelHoverRow()
-        row.translatesAutoresizingMaskIntoConstraints = false
-        if !s.terminalWindowId.isEmpty {
-            row.toolTip = "Focus this session in \(s.terminalApp)"
-        } else if let name = terminalAppName(s.termProgram) {
-            row.toolTip = "Bring \(name) to the front"
-        }
-        row.activate = { [weak self] in
-            self?.focusSessionRequested(s.id, s.terminalApp, s.terminalWindowId,
-                                        s.terminalWorkspaceId, s.termProgram)
-        }
-        row.setAccessibilityElement(true)
-        row.setAccessibilityRole(.button)
+    private func describe(_ row: PanelHoverRow, _ s: SessionRow) {
+        row.toolTip = s.focusHint.isEmpty ? nil : s.focusHint
         row.setAccessibilityLabel(s.name)
         row.setAccessibilityValue(spoken(s))
         row.setAccessibilityHelp(row.toolTip)
+    }
+
+    private func sessionRow(_ s: SessionRow) -> NSView {
+        let row = PanelHoverRow()
+        row.translatesAutoresizingMaskIntoConstraints = false
+        let id = s.id
+        row.activate = { [weak self] in self?.focusSessionRequested(id) }
+        row.setAccessibilityElement(true)
+        row.setAccessibilityRole(.button)
+        describe(row, s)
 
         let mark = SessionMarkView(state: s.bot)
         let name = panelLabel(s.name, font: .systemFont(ofSize: 13, weight: .medium))
@@ -431,7 +431,7 @@ final class MenuPanelViewController: NSViewController {
             elapsed.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -16),
             elapsed.centerYAnchor.constraint(equalTo: row.centerYAnchor),
         ])
-        sessionViews[s.id] = (mark, activity, elapsed, row)
+        sessionViews[s.id] = (mark, name, activity, elapsed, row)
         return row
     }
 

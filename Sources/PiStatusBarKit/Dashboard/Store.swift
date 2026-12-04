@@ -1,7 +1,7 @@
 import Foundation
 
 final class DashboardStore {
-    // shortcut: a pass stops after this many scanned files so a burst of cold
+    // shortcut: a pass stops after this many full reads so a burst of cold
     // files cannot stall the queue; the rest arrive on the next pass.
     var maxFilesPerPass = 8
     var saveInterval: TimeInterval = 5
@@ -46,25 +46,11 @@ final class DashboardStore {
 
     private func loadCacheFromDisk() {
         guard let cache = DashboardStore.loadCache(at: cachePath),
-              cache.version == 2,
-              cache.timeZoneIdentifier == TimeZone.current.identifier else { return }
+              cache.version == 3,
+              cache.timeZoneIdentifier == DayKey.formatter.timeZone.identifier else { return }
         cursors = cache.cursors
         contributions = cache.contributions
         archive = cache.archive
-        // Cursors written before pruning existed have no lastChanged stamp.
-        // A cache that was just saved is fresh by definition, so backfill.
-        for path in cursors.keys where cursors[path]?.lastChanged == .distantPast {
-            cursors[path]?.lastChanged = cache.savedAt
-        }
-        // Caches written while the scanner stamped lastChanged with the scan
-        // time are migrated in place: the stored mtime is the honest stamp, so
-        // fixing it here does not force a full rescan. Only a stamp later than
-        // the mtime can be the old scan-time value.
-        for path in cursors.keys {
-            guard let cursor = cursors[path], cursor.mtime != .distantPast,
-                  cursor.lastChanged > cursor.mtime else { continue }
-            cursors[path]?.lastChanged = cursor.mtime
-        }
         range = cache.range
         lastPassSnapshot = cache.snapshot
         DispatchQueue.main.async { [weak self] in self?.snapshot = cache.snapshot }
@@ -95,8 +81,7 @@ final class DashboardStore {
             guard let self = self, self.range != newRange else { return }
             self.range = newRange
             self.lastPassSnapshot = buildSnapshot(Array(self.contributions.values) + Array(self.archive.values),
-                                                  range: newRange,
-                                                  filesScanned: self.lastPassSnapshot.filesScanned)
+                                                  range: newRange)
             self.dirty = true
             let published = self.lastPassSnapshot
             DispatchQueue.main.async { self.snapshot = published }
@@ -131,14 +116,19 @@ final class DashboardStore {
         // A cold cache must converge in one pass. The steady-state cap exists so a
         // burst of newly written files cannot hold the queue, not to ration the
         // first build, which would otherwise take six refreshes to fill in.
+        // Only full reads count: a resume reads just the new bytes, and capping
+        // it would starve later paths while 8+ sessions keep growing.
         let cap = cursors.isEmpty ? Int.max : maxFilesPerPass
-        var scanned = 0
+        var rescans = 0
         for path in files {
-            guard scanned < cap else { break }
             guard let stat = scanner.stat(at: path) else { continue }
             let decision = scanner.decide(cursor: cursors[path], inode: stat.inode, size: stat.size,
                                           mtime: stat.mtime)
             if decision == .skipUnchanged { continue }
+            if decision == .rescan {
+                guard rescans < cap else { continue }
+                rescans += 1
+            }
             guard let result = scanner.scan(path: path, decision: decision,
                                             base: contributions[path] ?? archive[path] ?? FileContribution(),
                                             inode: stat.inode, size: stat.size, mtime: stat.mtime,
@@ -149,12 +139,10 @@ final class DashboardStore {
             // same transcript is subsumed from now on.
             archive[path] = nil
             dirty = true
-            scanned += 1
         }
         pruneIfNeeded()
 
-        lastPassSnapshot = buildSnapshot(Array(contributions.values) + Array(archive.values), range: range,
-                                         filesScanned: files.count)
+        lastPassSnapshot = buildSnapshot(Array(contributions.values) + Array(archive.values), range: range)
         save(force: false)
     }
 
@@ -206,8 +194,8 @@ final class DashboardStore {
     func saveNow() { queue.sync { write() } }
 
     private func write() {
-        let cache = DashboardCache(version: 2,
-                                   timeZoneIdentifier: TimeZone.current.identifier,
+        let cache = DashboardCache(version: 3,
+                                   timeZoneIdentifier: DayKey.formatter.timeZone.identifier,
                                    range: range,
                                    savedAt: Date(),
                                    cursors: cursors,

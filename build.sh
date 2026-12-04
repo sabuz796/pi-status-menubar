@@ -59,10 +59,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Bundle the Pi extension so first launch can install it, plus the icon.
+# Bundle the Pi extension so first launch can install it.
 mkdir -p "$APP/Contents/Resources"
 cp extensions/pi-statusbar.ts "$APP/Contents/Resources/pi-statusbar.ts"
-cp images/pi.png "$APP/Contents/Resources/pi.png"
 
 # Real language marks. Vector SVG, loaded straight by AppKit, no conversion step.
 mkdir -p "$APP/Contents/Resources/languages"

@@ -5,14 +5,12 @@ import XCTest
 // that a fresh set under the cap is never touched.
 final class DashboardPruneTests: XCTestCase {
     private func cursor(changed: Date) -> FileCursor {
-        var c = FileCursor(inode: 1, offset: 0, size: 0)
-        c.lastChanged = changed
-        return c
+        FileCursor(inode: 1, offset: 0, size: 0, lastChanged: changed, mtime: .distantPast)
     }
 
-    private func contribution(_ id: String) -> FileContribution {
+    private func contribution(_ cwd: String) -> FileContribution {
         var c = FileContribution()
-        c.sessionId = id
+        c.cwd = cwd
         return c
     }
 
@@ -65,7 +63,7 @@ final class DashboardPruneTests: XCTestCase {
 
     // MARK: integration through a real pass
 
-    // Seeds a saved cache (v2) with aged+fresh cursors over two real fixture
+    // Seeds a saved cache (v3) with aged+fresh cursors over two real fixture
     // files, then runs an actual pass: the stale transcript must move to the
     // archive, the totals must survive, and the saved cache must round-trip.
     func testPassRetiresStaleTranscriptIntoArchiveAndKeepsTotals() {
@@ -91,16 +89,14 @@ final class DashboardPruneTests: XCTestCase {
                                        lastChanged: name == "stale"
                                            ? Date().addingTimeInterval(-70 * 86400)
                                            : Date(), mtime: s.mtime)
-            var c = contribution("s-" + name)
-            c.cwd = "/tmp/" + name
+            var c = contribution("/tmp/" + name)
             var bucket = DayBucket()
             bucket.tokens.total = 10
-            bucket.messages = 1
             c.byDay["2026-01-02"] = bucket
             contributions[file] = c
             expectedTokens += 10
         }
-        let cache = DashboardCache(version: 2, timeZoneIdentifier: TimeZone.current.identifier,
+        let cache = DashboardCache(version: 3, timeZoneIdentifier: DayKey.formatter.timeZone.identifier,
                                    range: .all, savedAt: Date(), cursors: cursors,
                                    contributions: contributions, archive: [:],
                                    snapshot: DashboardSnapshot())
@@ -173,11 +169,10 @@ final class DashboardPruneTests: XCTestCase {
         contribution.cwd = "/tmp/stale"
         var bucket = DayBucket()
         bucket.tokens.total = 10
-        bucket.messages = 1
         contribution.byDay["2026-01-02"] = bucket
         contributions[file] = contribution
 
-        let cache = DashboardCache(version: 2, timeZoneIdentifier: TimeZone.current.identifier,
+        let cache = DashboardCache(version: 3, timeZoneIdentifier: DayKey.formatter.timeZone.identifier,
                                    range: .all, savedAt: Date(), cursors: cursors,
                                    contributions: contributions, archive: [:],
                                    snapshot: DashboardSnapshot())

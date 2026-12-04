@@ -81,7 +81,7 @@ test("pi-statusbar extension state machine", async (t) => {
 	const stateFile = path.join(statusDir, "state.d", "sess-1.json");
 	const readState = () => JSON.parse(fs.readFileSync(stateFile, "utf8"));
 	const stateDirPath = path.join(statusDir, "state.d");
-	const TOTAL = 30;
+	const TOTAL = 34;
 	const done = [];
 
 	function step(name, fn) {
@@ -113,6 +113,15 @@ test("pi-statusbar extension state machine", async (t) => {
 		step("B tool_execution_start -> tool", () => assert.strictEqual(tooling.state, "tool"));
 		step("B tool_execution_start label", () => assert.strictEqual(tooling.label, "Editing"));
 
+		// A call the tool made itself (codemode via ctx.executeTool) ends while
+		// the parent still runs, so the parent keeps the icon.
+		await handlers.tool_execution_end({ toolName: "read", parentToolCallId: "call-1" }, ctx);
+		step("B nested tool_execution_end keeps the tool", () => {
+			const nested = readState();
+			assert.strictEqual(nested.state, "tool");
+			assert.strictEqual(nested.label, "Editing");
+		});
+
 		// C. A blocking prompt takes over the icon.
 		await handlers.ui_prompt_start(undefined, ctx);
 		step("C ui_prompt_start -> permission", () => assert.strictEqual(readState().state, "permission"));
@@ -133,6 +142,14 @@ test("pi-statusbar extension state machine", async (t) => {
 		step("E ui_prompt_end clock is continuous", () =>
 			assert.strictEqual(restored.startedAt, tooling.startedAt));
 
+		// The parent tool's own end hands the turn back to the model.
+		await handlers.tool_execution_end({ toolName: "edit" }, ctx);
+		step("E top-level tool_execution_end -> thinking", () => {
+			const ended = readState();
+			assert.strictEqual(ended.state, "thinking");
+			assert.strictEqual(ended.label, "Thinking…");
+		});
+
 		// F. Esc / abort settles to idle.
 		await handlers.agent_settled({ aborted: true }, ctx);
 		step("F agent_settled aborted -> idle", () => assert.strictEqual(readState().state, "idle"));
@@ -143,6 +160,19 @@ test("pi-statusbar extension state machine", async (t) => {
 		const finished = readState();
 		step("G agent_settled -> done", () => assert.strictEqual(finished.state, "done"));
 		step("G agent_settled label", () => assert.strictEqual(finished.label, "Done"));
+
+		// A /name rename on a settled session reaches the file without a turn.
+		pi.getSessionName = () => "my fix";
+		await handlers.session_info_changed({ name: "my fix" }, ctx);
+		const renamed = readState();
+		step("G session_info_changed writes the new name", () =>
+			assert.strictEqual(renamed.sessionName, "my fix"));
+		step("G session_info_changed keeps the state", () => {
+			assert.strictEqual(renamed.state, "done");
+			assert.strictEqual(renamed.label, "Done");
+			assert.strictEqual(renamed.started, true);
+			assert.strictEqual(renamed.startedAt, 0);
+		});
 
 		// H. Pane refresh: the app's failed-focus marker is consumed by the
 		// pane timer, and the tick keeps the user-visible state fields intact

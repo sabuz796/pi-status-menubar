@@ -21,26 +21,9 @@ jobs:
         with:
           node-version: 22
 
-      - name: Swift build
-        run: swift build
-
-      - name: Swift tests
-        run: swift test
-
-      - name: Install TypeScript toolchain
-        run: npm ci --no-audit --no-fund
-
-      - name: TypeScript type check
-        run: npx tsc --noEmit
-
-      - name: Run extension tests
-        run: node tests/extension.test.mjs
-
-      - name: Check docs and state-file schema
-        run: ./scripts/check.sh --docs
-
-      - name: Build script syntax check
-        run: bash -n build.sh
+      # The one check list, shared with local runs.
+      - name: Checks
+        run: ./scripts/check.sh
 
       # The real script, not just a syntax check: a broken step used to first
       # surface inside the release job.
@@ -52,19 +35,3 @@ jobs:
       # fail here, not silently disable the extension for every user.
       - name: Verify the app bundle still matches its signature
         run: codesign --verify --deep --strict "build/Pi Status Bar.app"
-
-      - name: Verify required files exist
-        run: |
-          test -f extensions/pi-statusbar.ts
-          test -f Package.swift
-          test -f Sources/PiStatusBar/main.swift
-          test -f Sources/PiStatusBarKit/App.swift
-          test -f Sources/PiStatusBarKit/SessionRules.swift
-          test -f tests/PiStatusBarKitTests/CuePlayerTests.swift
-          test -f tests/PiStatusBarKitTests/SessionRulesTests.swift
-          test -f tests/extension.test.mjs
-          test -f tools/AppIcon/main.swift
-          test -f images/app-icon.svg
-          test -f images/pi.png
-          test -f build.sh
-          test -f README.md

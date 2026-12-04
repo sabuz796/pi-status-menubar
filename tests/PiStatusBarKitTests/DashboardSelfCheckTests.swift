@@ -32,14 +32,29 @@ final class DashboardSelfCheckTests: XCTestCase {
         snapshot.tools.reduce(0) { $0 + $1.count }
     }
 
+    // Two top-level fixtures (165 and 260 tokens) plus one subagent run under
+    // fixture-1 (40 tokens).
     func testColdScanProducesTotals() {
         let cold = coldStore().lastPassSnapshot
-        XCTAssertGreaterThan(cold.filesScanned, 0)
-        XCTAssertGreaterThan(cold.messages, 0)
-        XCTAssertGreaterThan(cold.assistantMessages, 0)
-        XCTAssertGreaterThan(cold.tokens.total, 0)
-        XCTAssertGreaterThan(cold.usageRecords, 0)
-        XCTAssertFalse(cold.tools.isEmpty)
+        XCTAssertEqual(cold.tokens.total, 465)
+        XCTAssertEqual(cold.tokens.records, 3)
+        XCTAssertEqual(cold.cost.total, 0.009, accuracy: 1e-9)
+        XCTAssertEqual(cold.tools.map(\.key), ["edit", "write"])
+    }
+
+    // A subagent run's header names its parentSession. Its usage counts, but
+    // it is not a session, in the total or on its project row.
+    func testSubagentRunAddsUsageButNoSession() {
+        let cold = coldStore().lastPassSnapshot
+        XCTAssertEqual(cold.sessions, 2, "the child run is not a third session")
+        XCTAssertEqual(cold.models.map(\.key), ["test-model"])
+        XCTAssertEqual(cold.models.first?.tokens, 465)
+        XCTAssertEqual(cold.models.first?.count, 3, "one usage record per assistant message")
+        let fixture = cold.projects.first { $0.key == "/tmp/fixture" }
+        XCTAssertEqual(fixture?.tokens, 205, "parent 165 + child 40")
+        XCTAssertEqual(fixture?.cost ?? 0, 0.004, accuracy: 1e-9)
+        XCTAssertEqual(fixture?.count, 1, "the project row counts the parent only")
+        XCTAssertEqual(cold.days.first { $0.day == "2026-01-02" }?.tokens, 205)
     }
 
     func testSecondPassReadsNoBytes() {
@@ -57,7 +72,7 @@ final class DashboardSelfCheckTests: XCTestCase {
         let warm = store.lastPassSnapshot
         XCTAssertEqual(cold.tokens, warm.tokens)
         XCTAssertEqual(cold.cost, warm.cost)
-        XCTAssertEqual(cold.messages, warm.messages)
+        XCTAssertEqual(cold.tokens.total, 465)
         XCTAssertEqual(toolCalls(cold), toolCalls(warm))
     }
 
@@ -65,10 +80,10 @@ final class DashboardSelfCheckTests: XCTestCase {
         let store = coldStore()
         store.runPassNow()
         let warm = store.lastPassSnapshot
-        let resummed = buildSnapshot(store.allContributions, range: .all, filesScanned: 0)
+        let resummed = buildSnapshot(store.allContributions, range: .all)
         XCTAssertEqual(resummed.tokens, warm.tokens)
         XCTAssertEqual(resummed.cost, warm.cost)
-        XCTAssertEqual(resummed.messages, warm.messages)
+        XCTAssertEqual(resummed.sessions, warm.sessions)
         XCTAssertEqual(toolCalls(resummed), toolCalls(warm))
     }
 
@@ -102,20 +117,20 @@ final class DashboardSelfCheckTests: XCTestCase {
         let store = coldStore()
         store.runPassNow()
         let warm = store.lastPassSnapshot
-        let day = buildSnapshot(store.allContributions, range: .day, filesScanned: 0)
-        let week = buildSnapshot(store.allContributions, range: .week, filesScanned: 0)
-        let month = buildSnapshot(store.allContributions, range: .month, filesScanned: 0)
-        let every = buildSnapshot(store.allContributions, range: .all, filesScanned: 0)
+        let day = buildSnapshot(store.allContributions, range: .day)
+        let week = buildSnapshot(store.allContributions, range: .week)
+        let month = buildSnapshot(store.allContributions, range: .month)
+        let every = buildSnapshot(store.allContributions, range: .all)
 
         XCTAssertLessThanOrEqual(day.tokens.total, week.tokens.total)
         XCTAssertLessThanOrEqual(week.tokens.total, month.tokens.total)
         XCTAssertLessThanOrEqual(month.tokens.total, every.tokens.total)
-        XCTAssertLessThanOrEqual(day.messages, week.messages)
-        XCTAssertLessThanOrEqual(week.messages, every.messages)
+        XCTAssertLessThanOrEqual(day.cost.total, week.cost.total)
+        XCTAssertLessThanOrEqual(week.cost.total, every.cost.total)
         XCTAssertLessThanOrEqual(day.sessions, week.sessions)
         XCTAssertLessThanOrEqual(week.sessions, every.sessions)
         XCTAssertEqual(every.tokens.total, warm.tokens.total, "all range equals the cold totals")
-        XCTAssertEqual(every.messages, warm.messages)
+        XCTAssertEqual(every.cost, warm.cost)
     }
 
     // One bad future timestamp must not stretch the day series: one 2400
@@ -130,11 +145,11 @@ final class DashboardSelfCheckTests: XCTestCase {
         contribution.byDay[today] = DayBucket()
         contribution.byDay["9999-12-31"] = DayBucket()
 
-        let all = buildSnapshot([contribution], range: .all, filesScanned: 0, now: now)
+        let all = buildSnapshot([contribution], range: .all, now: now)
         XCTAssertEqual(all.days.map(\.day), [yesterday, today], "the future day is not drawn")
         XCTAssertEqual(all.days.count, 2, "one row per day from the first key to today")
 
-        let day = buildSnapshot([contribution], range: .day, filesScanned: 0, now: now)
+        let day = buildSnapshot([contribution], range: .day, now: now)
         XCTAssertEqual(day.days.map(\.day), [today], "a bounded range also ends today")
     }
 
@@ -147,7 +162,7 @@ final class DashboardSelfCheckTests: XCTestCase {
         contribution.byDay[today] = DayBucket()
         contribution.byDay["0001-01-01"] = DayBucket()
 
-        let all = buildSnapshot([contribution], range: .all, filesScanned: 0, now: now)
+        let all = buildSnapshot([contribution], range: .all, now: now)
         XCTAssertEqual(all.days.map(\.day), [today], "a year-one stamp is not drawn")
     }
 
@@ -189,7 +204,7 @@ final class DashboardSelfCheckTests: XCTestCase {
         XCTAssertEqual(reloaded.archive, store.archivedByPath)
         XCTAssertEqual(reloaded.snapshot.tokens, warm.tokens)
         XCTAssertEqual(reloaded.snapshot.cost, warm.cost)
-        XCTAssertEqual(reloaded.snapshot.messages, warm.messages)
+        XCTAssertEqual(reloaded.snapshot.sessions, warm.sessions)
         XCTAssertEqual(reloaded.snapshot.models, warm.models)
         XCTAssertEqual(reloaded.snapshot.days, warm.days)
         XCTAssertEqual(toolCalls(reloaded.snapshot), toolCalls(warm))

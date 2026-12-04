@@ -1,0 +1,3 @@
+{"type":"session","timestamp":"2026-01-02T03:05:00.000Z","cwd":"/tmp/fixture","parentSession":"/tmp/sessions/--tmp-fixture--/2026-01-02T03-04-05-000Z_fixture-1.jsonl"}
+{"type":"message","timestamp":"2026-01-02T03:05:01.000Z","message":{"role":"user","content":[{"type":"text","text":"subtask"}]}}
+{"type":"message","timestamp":"2026-01-02T03:05:02.000Z","message":{"role":"assistant","model":"test-model","usage":{"input":30,"output":10,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":40,"cost":{"input":0.0005,"output":0.0005,"cacheRead":0,"cacheWrite":0,"total":0.001}},"content":[{"type":"text","text":"done"}]}}

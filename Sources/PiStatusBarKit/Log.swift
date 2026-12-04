@@ -6,23 +6,8 @@ import Foundation
 // it passes the cap, so at most two files exist on disk.
 //
 // Events are appended, never read back, so the append path stays a single
-// write. The one whole-file rewrite lives in repairGluedLog, which runs once
-// at startup.
+// write.
 private let logCapBytes = 256 * 1024
-
-// Older builds appended records without newlines, gluing them into one
-// unparseable line. This splits the glued records and terminates the tail, so
-// the file stays one JSON object per line. It rewrites the whole file, so it
-// runs once at startup rather than on every event: reading the file on each
-// append cost a disk read per log line and could drop a record that the other
-// writer appended between the read and the write.
-func repairGluedLog(at path: String = logFilePath) {
-    guard let whole = try? String(contentsOfFile: path, encoding: .utf8), !whole.isEmpty,
-          !whole.hasSuffix("\n") || whole.contains("}{") else { return }
-    var repaired = whole.replacingOccurrences(of: "}{", with: "}\n{")
-    if !repaired.hasSuffix("\n") { repaired.append("\n") }
-    try? repaired.write(toFile: path, atomically: true, encoding: .utf8)
-}
 
 func logEvent(level: String, source: String, event: String,
               _ fields: [String: String] = [:], to path: String = logFilePath) {

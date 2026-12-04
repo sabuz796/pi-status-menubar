@@ -41,7 +41,6 @@ struct LineSplitter {
 private let usageKey = Data("\"usage\"".utf8)
 private let toolCallKey = Data("\"toolCall\"".utf8)
 private let timestampKey = Data("\"timestamp\":\"".utf8)
-private let messagePrefix = Data("{\"type\":\"message\"".utf8)
 private let sessionPrefix = Data("{\"type\":\"session\"".utf8)
 
 final class Scanner {
@@ -121,7 +120,6 @@ final class Scanner {
         }
 
         let consumed = read - Int64(splitter.carry.count)
-        contribution.sessionId = Scanner.sessionId(for: path)
         // The file's mtime is when the transcript last changed. Stamping the
         // scan time instead made every cold scan look freshly written, which
         // disabled the stale rule and scrambled the oldest-first cap.
@@ -131,49 +129,32 @@ final class Scanner {
                                              mtime: mtime))
     }
 
-    static func sessionId(for path: String) -> String {
-        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        if let cut = stem.firstIndex(of: "_") { return String(stem[stem.index(after: cut)...]) }
-        return stem
-    }
-
     private func consume(_ raw: Data, into contribution: inout FileContribution) {
         // shortcut: the gate trusts Pi to emit these two quoted JSON keys. If a
-        // future format drops them the line still counts as a message, but its
-        // tokens and tool calls are missed.
+        // future format drops them, the line's tokens and tool calls are missed.
         guard raw.range(of: usageKey) != nil || raw.range(of: toolCallKey) != nil else {
-            if raw.starts(with: messagePrefix) {
-                add(dayKey(in: raw), into: &contribution) { $0.messages += 1 }
-            } else if raw.starts(with: sessionPrefix),
-                      let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
-                      let cwd = json["cwd"] as? String {
+            if raw.starts(with: sessionPrefix),
+               let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
+               let cwd = json["cwd"] as? String {
                 contribution.cwd = cwd
+                contribution.child = !((json["parentSession"] as? String) ?? "").isEmpty
             }
             return
         }
         guard let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
               json["type"] as? String == "message",
-              let message = json["message"] as? [String: Any] else { return }
+              let message = json["message"] as? [String: Any],
+              message["role"] as? String == "assistant" else { return }
 
         var bucket = DayBucket()
-        bucket.messages = 1
-        if message["role"] as? String == "assistant" {
-            bucket.assistantMessages = 1
-            fold(usage: message, into: &bucket)
-            for item in (message["content"] as? [[String: Any]]) ?? [] {
-                guard item["type"] as? String == "toolCall", let name = item["name"] as? String else { continue }
-                bucket.toolCalls[name, default: 0] += 1
-                if let args = item["arguments"] as? [String: Any] { countLines(tool: name, args: args, into: &bucket) }
-            }
+        fold(usage: message, into: &bucket)
+        for item in (message["content"] as? [[String: Any]]) ?? [] {
+            guard item["type"] as? String == "toolCall", let name = item["name"] as? String else { continue }
+            bucket.toolCalls[name, default: 0] += 1
+            if let args = item["arguments"] as? [String: Any] { countLines(tool: name, args: args, into: &bucket) }
         }
-        add(dayKey(in: raw), into: &contribution) { $0 = $0 + bucket }
-    }
-
-    // Merges one bucket into its day slot, creating the slot on first use.
-    private func add(_ day: String, into contribution: inout FileContribution, _ body: (inout DayBucket) -> Void) {
-        var bucket = contribution.byDay[day] ?? DayBucket()
-        body(&bucket)
-        contribution.byDay[day] = bucket
+        let day = dayKey(in: raw)
+        contribution.byDay[day] = (contribution.byDay[day] ?? DayBucket()) + bucket
     }
 
     // The day a line belongs to, read without parsing the whole object. A tool
@@ -189,21 +170,12 @@ final class Scanner {
     private func fold(usage message: [String: Any], into bucket: inout DayBucket) {
         guard let usage = message["usage"] as? [String: Any] else { return }
         var tokens = TokenTotals()
-        tokens.input = number(usage["input"])
-        tokens.output = number(usage["output"])
-        tokens.cacheRead = number(usage["cacheRead"])
-        tokens.cacheWrite = number(usage["cacheWrite"])
-        tokens.reasoning = number(usage["reasoning"])
         tokens.total = number(usage["totalTokens"])
         tokens.records = 1
         bucket.tokens = bucket.tokens + tokens
 
         var cost = CostTotals()
         if let raw = usage["cost"] as? [String: Any] {
-            cost.input = decimal(raw["input"])
-            cost.output = decimal(raw["output"])
-            cost.cacheRead = decimal(raw["cacheRead"])
-            cost.cacheWrite = decimal(raw["cacheWrite"])
             cost.total = decimal(raw["total"])
         }
         bucket.cost = bucket.cost + cost

@@ -69,7 +69,6 @@ final class ScannerTests: XCTestCase {
         old.cwd = "/tmp/old"
         var bucket = DayBucket()
         bucket.tokens.total = 333
-        bucket.messages = 7
         old.byDay["1999-01-01"] = bucket
 
         let scanner = Scanner(rootDir: dir)

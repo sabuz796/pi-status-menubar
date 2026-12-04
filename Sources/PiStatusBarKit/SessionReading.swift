@@ -26,21 +26,20 @@ struct Reading {
 enum SessionReading {
     // Which cue, if any, a state change owes. A first sighting stays silent;
     // waiting for permission does not repeat; only real work finishing counts.
-    // The states are the ones the extension reports: "done" is how it reports a
-    // finished turn, so it counts as idle.
+    // The states are the ones the extension reports: it writes "done" when a
+    // run finishes and "idle" when the user aborts it (Esc), so only "done"
+    // after work earns the done cue; an abort stays silent.
     static func cue(from previous: String?, to current: String) -> Cue? {
-        guard let previous = previous.map({ normalized($0) }) else { return nil }
-        let current = normalized(current)
-        guard previous != current else { return nil }
+        guard let previous = previous.map({ normalized($0) }), previous != normalized(current) else { return nil }
         if current == "permission" { return .permission }
-        if current == "idle", previous == "thinking" || previous == "tool" || previous == "permission" {
+        if current == "done", previous == "thinking" || previous == "tool" || previous == "permission" {
             return .done
         }
         return nil
     }
 
-    // "done" is the reported form of a finished turn; it means idle. Normalized
-    // in one place here, and nowhere else.
+    // "done" is the reported form of a finished turn; once announced it means
+    // idle. Normalized in one place here, and nowhere else.
     private static func normalized(_ state: String) -> String {
         state == "done" ? "idle" : state
     }
@@ -62,7 +61,7 @@ enum SessionReading {
     }
 
     // Which session outranks which: a waiting session leads, work comes next,
-    // idle sessions never lead.
+    // idle comes last (it leads only when every session is idle).
     static func priority(of eff: String) -> Int {
         switch eff {
         case "permission": return 2

@@ -61,8 +61,12 @@ final class StatusController: NSObject {
                              : nil)
         }
         vc.toggled = { [weak self] key in self?.toggleByKey(key) }
-        vc.focusSessionRequested = { [weak self] id, app, pane, workspace, termProgram in
-            self?.focusSession(id: id, app: app, pane: pane, workspace: workspace, termProgram: termProgram)
+        // Read the session at click time: a failed focus makes the extension
+        // write a new pane id while the panel stays open.
+        vc.focusSessionRequested = { [weak self] id in
+            guard let self, let s = self.sessions[id] else { return }
+            self.focusSession(id: s.id, app: s.terminalApp, pane: s.terminalWindowId,
+                              workspace: s.terminalWorkspaceId, termProgram: s.termProgram)
         }
         vc.reportRequested = {
             guard let url = URL(string: issuesURL) else { return }
@@ -112,9 +116,6 @@ final class StatusController: NSObject {
         // it before that. Without the directory every read fails and logs a
         // warning on each 0.4s tick.
         makePrivateDirectory(stateDir)
-        // Legacy glue is repaired here, not on every append: the repair rewrites
-        // the whole file and the append path must stay a single write.
-        repairGluedLog()
         try? String(ProcessInfo.processInfo.processIdentifier).write(toFile: appPidPath, atomically: true, encoding: .utf8)
         statusItem.button?.action = #selector(togglePanel)
         statusItem.button?.target = self
@@ -149,8 +150,13 @@ final class StatusController: NSObject {
     // replaced, but kept next to it as .bak so the edit is recoverable.
     func ensureExtensionInstalled() {
         guard let src = Bundle.main.path(forResource: "pi-statusbar", ofType: "ts") else { return }
-        let destDir = (NSHomeDirectory() as NSString).appendingPathComponent(".pi/agent/extensions")
-        let dest = (destDir as NSString).appendingPathComponent("pi-statusbar.ts")
+        let dest = (NSHomeDirectory() as NSString).appendingPathComponent(".pi/agent/extensions/pi-statusbar.ts")
+        Self.installExtension(src: src, dest: dest, sealIntact: bundleSealIntact)
+    }
+
+    static func installExtension(src: String, dest: String, sealIntact: () -> Bool,
+                                 logPath: String = logFilePath) {
+        let destDir = (dest as NSString).deletingLastPathComponent
         do {
             try FileManager.default.createDirectory(atPath: destDir, withIntermediateDirectories: true)
             let srcData = try Data(contentsOf: URL(fileURLWithPath: src))
@@ -164,9 +170,9 @@ final class StatusController: NSObject {
             // be reinstalled into every Pi session on every launch. The
             // signature seals Resources: a mismatch means the file changed
             // after signing, and then nothing is copied.
-            guard bundleSealIntact() else {
+            guard sealIntact() else {
                 logEvent(level: "error", source: "app", event: "extension-install-refused",
-                         ["detail": "app bundle no longer matches its code signature"])
+                         ["detail": "app bundle no longer matches its code signature"], to: logPath)
                 return
             }
             if FileManager.default.fileExists(atPath: dest) {
@@ -180,7 +186,7 @@ final class StatusController: NSObject {
             try FileManager.default.copyItem(atPath: src, toPath: dest)
         } catch {
             logEvent(level: "error", source: "app", event: "extension-install-failed",
-                     ["detail": String(describing: error)])
+                     ["detail": String(describing: error)], to: logPath)
         }
     }
 
@@ -215,8 +221,8 @@ final class StatusController: NSObject {
 
     func evaluate() {
         let now = Date().timeIntervalSince1970
-        // A real finished turn (the done cue), not a staleness timeout: only
-        // that earns the happy hop.
+        // A real finished turn (the done cue), not a staleness timeout or an
+        // abort: only that earns the happy hop.
         var finished = false
         for id in Array(sessions.keys) {
             guard var s = sessions[id] else { continue }
@@ -252,8 +258,8 @@ final class StatusController: NSObject {
             return "\(r.glyph) \(r.name) — " + SessionReading.joined([r.sub, r.elapsed], separator: " · ")
         }
         if touchBar.isOn {
-            // The lead, or the newest session when all are idle.
-            touchBarLead = lead ?? sessions.values.max { $0.ts < $1.ts }
+            // The lead is the newest session when all are idle.
+            touchBarLead = lead
             let r = touchBarLead.map { SessionReading.read($0, previous: nil, now: now) }
             touchBar.update(text: TouchBarController.text(activity: r?.sub, elapsed: r?.elapsed ?? "",
                                                           showText: touchBarShowText, showTimer: touchBarShowTimer))
