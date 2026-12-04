@@ -273,6 +273,9 @@ Issues and pull requests are welcome. CI runs `./scripts/check.sh`; run it befor
 
 ## Credits
 
+The bot's behaviour is modelled on [Grok Bot](https://grokbot.yin.wiki/) (MIT). The keyframes,
+timings and shape are our own.
+
 The Touch Bar bot uses the approach of
 [touchbar-claude](https://github.com/nokzon/touchbar-claude) by
 [@nokzon](https://github.com/nokzon): a Control Strip item that opens a system-wide bar.

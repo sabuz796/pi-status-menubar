@@ -81,8 +81,8 @@ struct BotClip {
 }
 
 // Our own keyframes. The behaviour (a busy head while working, hops when done,
-// breathing and glances when idle) follows the reference the design was
-// matched to; the numbers and timings are ours.
+// breathing and glances when idle) is modelled on Grok Bot
+// (https://grokbot.yin.wiki/, MIT); the numbers and timings are ours.
 enum BotClips {
     static let breathe = BotClip(
         name: "Breathe", length: 4,
