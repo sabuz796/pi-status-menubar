@@ -24,6 +24,10 @@ _Avoid_: icon, π, mascot
 What the bot plays: working (thinking or tool), waiting (permission), idle (everything else), and done, the one happy hop owed to a finished turn's cue rather than to any session state. Mapped from the effective state in one place, the SessionReading module.
 _Avoid_: mode, status, animation
 
+**Badge**:
+The coloured mark on the bot's top-right corner: a red ! while the bot is waiting, a green tick for a few seconds after a session's done cue. Decided in the SessionReading module; waiting outranks a recent finish.
+_Avoid_: dot, indicator, notification
+
 **Now view**:
 The panel view of the live sessions, one row each, waiting first, then working, then idle, ties by recency, with today's totals beneath.
 _Avoid_: session list, home

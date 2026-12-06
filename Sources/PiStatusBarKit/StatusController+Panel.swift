@@ -68,12 +68,13 @@ extension StatusController {
     }
 
     func panelSessions() -> [MenuPanelViewController.SessionRow] {
-        Self.panelRows(Array(sessions.values), now: Date().timeIntervalSince1970)
+        Self.panelRows(Array(sessions.values), finishedAt: finishedAt, now: Date().timeIntervalSince1970)
     }
 
     // Sessions that need the user come first, then work, then idle; ties by
     // recency. The bot state is the menu bar's, so a row shows the same bot.
-    static func panelRows(_ sessions: [Session], now: Double) -> [MenuPanelViewController.SessionRow] {
+    static func panelRows(_ sessions: [Session], finishedAt: [String: Double] = [:],
+                          now: Double) -> [MenuPanelViewController.SessionRow] {
         sessions.filter { $0.started }.map { s in
             // Display only: the reading's cue is not used here.
             (s, SessionReading.read(s, previous: nil, now: now))
@@ -81,7 +82,9 @@ extension StatusController {
             let pa = SessionReading.priority(of: a.1.effective), pb = SessionReading.priority(of: b.1.effective)
             return pa == pb ? a.0.ts > b.0.ts : pa > pb
         }.map { s, r in
-            (SessionReading.botState(of: r.effective), r.name, r.sub, r.elapsed, s.id, focusHint(s))
+            let bot = SessionReading.botState(of: r.effective)
+            return (bot, r.name, r.sub, r.elapsed, s.id, focusHint(s),
+                    SessionReading.badge(bot, finishedAt: finishedAt[s.id], now: now))
         }
     }
 

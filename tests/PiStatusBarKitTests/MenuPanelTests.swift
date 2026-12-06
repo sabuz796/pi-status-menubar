@@ -24,8 +24,9 @@ final class MenuPanelTests: XCTestCase {
     }
 
     private func row(_ id: String, _ bot: BotState, _ activity: String, _ elapsed: String,
-                     name: String? = nil, focusHint: String = "") -> MenuPanelViewController.SessionRow {
-        (bot, name ?? id, activity, elapsed, id, focusHint)
+                     name: String? = nil, focusHint: String = "",
+                     badge: BotBadge? = nil) -> MenuPanelViewController.SessionRow {
+        (bot, name ?? id, activity, elapsed, id, focusHint, badge)
     }
 
     // MARK: panelRows
@@ -41,7 +42,7 @@ final class MenuPanelTests: XCTestCase {
         let first = StatusController.panelRows(sessions, now: now)
         XCTAssertEqual(first.map(\.id), ["gamma", "alpha", "beta"], "an unstarted session has no row")
         XCTAssertEqual(first.map(\.bot), [.waiting, .working, .idle])
-        XCTAssertEqual(first.map(\.activity), ["Awaiting input", "Working", "Idle"])
+        XCTAssertEqual(first.map(\.activity), ["Awaiting input", "Discombobulating…", "Idle"])
         XCTAssertEqual(first.map(\.elapsed), ["", "10s", ""])
 
         // Second tick, same files: alpha's heartbeat is past the 3 minute cap,
@@ -50,6 +51,19 @@ final class MenuPanelTests: XCTestCase {
         XCTAssertEqual(second.map(\.id), ["gamma", "beta", "alpha"])
         XCTAssertEqual(second.map(\.bot), [.waiting, .idle, .idle])
         XCTAssertEqual(second.map(\.elapsed), ["", "", ""])
+    }
+
+    func testRowsCarryTheBadgeAcrossTicks() {
+        let sessions = [session("ask", "permission", ts: now), session("fin", "done", ts: now),
+                        session("old", "idle", ts: now - 50)]
+        let finishedAt = ["fin": now - 1]
+        let first = StatusController.panelRows(sessions, finishedAt: finishedAt, now: now)
+        XCTAssertEqual(first.map(\.id), ["ask", "fin", "old"])
+        XCTAssertEqual(first.map(\.badge), [.attention, .done, nil])
+
+        // Second tick, four seconds after the finish: the tick is gone.
+        let second = StatusController.panelRows(sessions, finishedAt: finishedAt, now: now + 3)
+        XCTAssertEqual(second.map(\.badge), [.attention, nil, nil])
     }
 
     func testFocusHintFollowsTheTerminalTarget() {
@@ -79,8 +93,10 @@ final class MenuPanelTests: XCTestCase {
         // Second tick, same order: the same views, new text and a new target.
         current = [row("a", .working, "Reading file", "6s", name: "renamed",
                        focusHint: "Focus this session in tmux"),
-                   row("b", .waiting, "Awaiting input", "")]
+                   row("b", .waiting, "Awaiting input", "", badge: .attention)]
         vc.refreshSessions(current)
+        XCTAssertEqual(vc.sessionViews["b"]?.mark.badge, .attention, "the badge updates in place")
+        XCTAssertNil(vc.sessionViews["a"]?.mark.badge)
         let a = try XCTUnwrap(vc.sessionViews["a"])
         XCTAssertTrue(a.row === firstRow, "an unchanged order keeps the row")
         XCTAssertEqual(a.name.stringValue, "renamed")

@@ -47,6 +47,17 @@ final class BotView: NSView {
         if engine.request(newState, at: CACurrentMediaTime()) { refresh() }
     }
 
+    // The red ! or green tick on the top-right corner, here and on every mirror.
+    var badge: BotBadge? {
+        didSet { if badge != oldValue { applyBadge() } }
+    }
+
+    private func applyBadge() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            for host in [shape] + mirrors() { BadgeLayer.apply(badge, to: host) }
+        }
+    }
+
     // MARK: drawing
 
     private func draw(at now: Double) {
@@ -90,6 +101,7 @@ final class BotView: NSView {
         lastPose = nil
         refresh()
         draw(at: CACurrentMediaTime())
+        applyBadge()
     }
 
     override func viewDidMoveToWindow() {
@@ -124,5 +136,48 @@ final class BotView: NSView {
     deinit {
         timer?.invalidate()
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+    }
+}
+
+// The badge as layers: a coloured disc and a white glyph. It fades in and out;
+// the colour and glyph swap without animating.
+private final class BadgeLayer: CALayer {
+    let disc = CAShapeLayer()
+    let glyph = CAShapeLayer()
+
+    override init() {
+        super.init()
+        disc.path = BotShape.badgeDisc()
+        glyph.fillColor = nil
+        glyph.strokeColor = NSColor.white.cgColor
+        glyph.lineWidth = 1.35
+        glyph.lineCap = .round
+        glyph.lineJoin = .round
+        addSublayer(disc)
+        addSublayer(glyph)
+        opacity = 0
+    }
+    override init(layer: Any) { super.init(layer: layer) }
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    static func apply(_ badge: BotBadge?, to host: CALayer) {
+        let layer = host.sublayers?.lazy.compactMap { $0 as? BadgeLayer }.first ?? {
+            let l = BadgeLayer()
+            l.frame = host.bounds
+            l.contentsScale = host.contentsScale
+            host.addSublayer(l)
+            return l
+        }()
+        if let badge {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.disc.fillColor = (badge == .attention ? NSColor.systemRed : NSColor.systemGreen).cgColor
+            layer.glyph.path = BotShape.badgeGlyph(badge)
+            CATransaction.commit()
+        }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(badge == nil ? 0.35 : 0.15)
+        layer.opacity = badge == nil ? 0 : 1
+        CATransaction.commit()
     }
 }

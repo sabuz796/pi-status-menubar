@@ -103,7 +103,7 @@ func panelLabel(_ text: String, font: NSFont = .systemFont(ofSize: 13),
 final class SessionMarkView: NSView {
     private let bot: BotView
 
-    init(state: BotState) {
+    init(state: BotState, badge: BotBadge? = nil) {
         // Each row gets its own seed, so two working rows do not move in step.
         bot = BotView(state: state, seed: UInt64.random(in: 1...9999))
         super.init(frame: NSRect(x: 0, y: 0, width: 22, height: 22))
@@ -114,14 +114,18 @@ final class SessionMarkView: NSView {
             heightAnchor.constraint(equalToConstant: 22),
         ])
         setAccessibilityElement(false)
-        show(state)
+        show(state, badge: badge)
     }
     required init?(coder: NSCoder) { fatalError("not supported") }
 
-    // A resting session is quieter than one that needs attention.
-    func show(_ state: BotState) {
+    var badge: BotBadge? { bot.badge }
+
+    // A resting session is quieter than one that needs attention, unless its
+    // badge (a turn that just finished) is showing.
+    func show(_ state: BotState, badge: BotBadge? = nil) {
         bot.show(state)
-        bot.alphaValue = state == .idle ? 0.5 : 1
+        bot.badge = badge
+        bot.alphaValue = state == .idle && badge == nil ? 0.5 : 1
     }
 }
 
@@ -132,9 +136,9 @@ enum PanelTab: Int {
 final class MenuPanelViewController: NSViewController {
     // bot is SessionReading.botState of the session's effective state; activity
     // is the reading's one-line text; focusHint is the row's tooltip, empty
-    // when the session has no terminal to focus.
+    // when the session has no terminal to focus; badge is the red ! or green tick.
     typealias SessionRow = (bot: BotState, name: String, activity: String, elapsed: String, id: String,
-                            focusHint: String)
+                            focusHint: String, badge: BotBadge?)
 
     struct TouchBarSettings {
         var on: Bool
@@ -375,7 +379,7 @@ final class MenuPanelViewController: NSViewController {
         if sessions.map({ $0.id }) != sessionOrder { rebuildNow(); return }
         for s in sessions {
             guard let v = sessionViews[s.id] else { continue }
-            v.mark.show(s.bot)
+            v.mark.show(s.bot, badge: s.badge)
             v.name.stringValue = s.name
             v.activity.stringValue = s.activity
             v.activity.textColor = s.bot == .waiting ? .labelColor : .secondaryLabelColor
@@ -406,7 +410,7 @@ final class MenuPanelViewController: NSViewController {
         row.setAccessibilityRole(.button)
         describe(row, s)
 
-        let mark = SessionMarkView(state: s.bot)
+        let mark = SessionMarkView(state: s.bot, badge: s.badge)
         let name = panelLabel(s.name, font: .systemFont(ofSize: 13, weight: .medium))
         let activity = panelLabel(s.activity, font: .systemFont(ofSize: 12),
                                   color: s.bot == .waiting ? .labelColor : .secondaryLabelColor)

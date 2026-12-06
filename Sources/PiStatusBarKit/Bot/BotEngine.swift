@@ -9,6 +9,12 @@ enum BotState: Equatable {
     case idle, working, waiting, done
 }
 
+// The coloured mark on the bot's top-right corner: a red ! while Pi waits for
+// you, a green tick for a few seconds after a turn finishes.
+enum BotBadge: Equatable {
+    case attention, done
+}
+
 enum BotFace: Equatable {
     case neutral, surprised, inspect, happy
 }

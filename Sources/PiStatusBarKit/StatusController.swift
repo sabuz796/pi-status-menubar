@@ -95,6 +95,8 @@ final class StatusController: NSObject {
     // file rewrite replaces the Session struct and would reset its stored state.
     // The sound follows the reported state: a staleness timeout leaves it alone.
     var lastReported: [String: String] = [:]
+    // When each session last finished a turn (its done cue), for the green tick.
+    var finishedAt: [String: Double] = [:]
 
     override init() {
         dashboard = DashboardStore(cachePath: dashboardCachePath, sessionRoot: sessionRootDir)
@@ -215,6 +217,7 @@ final class StatusController: NSObject {
         for id in removed {
             sessions[id] = nil
             lastReported[id] = nil
+            finishedAt[id] = nil
         }
         for (id, s) in loaded { sessions[id] = s }
     }
@@ -238,13 +241,17 @@ final class StatusController: NSObject {
                                                  now: now)
             if let cue = SessionRules.cueToPlay(reading, reaped: reaped) {
                 cues.play(cue)
-                if cue == .done { finished = true }
+                if cue == .done {
+                    finished = true
+                    finishedAt[id] = now
+                }
             }
             if reaped {
                 try? FileManager.default.removeItem(atPath: (stateDir as NSString).appendingPathComponent(id + ".json"))
                 sessions[id] = nil
                 fileMTimes[id + ".json"] = nil
                 lastReported[id] = nil
+                finishedAt[id] = nil
                 continue
             }
             s.eff = reading.effective
@@ -252,6 +259,10 @@ final class StatusController: NSObject {
             sessions[id] = s
         }
         let lead = SessionReading.lead(Array(sessions.values), now: now)
+        // The menu bar (and the Touch Bar, which mirrors it): red while the lead
+        // needs you, else a green tick for any session that just finished.
+        iconView.badge = SessionReading.badge(lead.map { SessionReading.botState(of: $0.eff) } ?? .idle,
+                                              finishedAt: finishedAt.values.max(), now: now)
         statusItem.button?.toolTip = lead.map { s in
             // Display only: the reading's cue is not used here.
             let r = SessionReading.read(s, previous: nil, now: now)
@@ -269,7 +280,8 @@ final class StatusController: NSObject {
         case .waiting:
             render(label: showLabel ? lead.label : "", bot: .waiting, startedAt: 0)
         case .working:
-            let text = showLabel ? (lead.label.isEmpty ? "Working…" : lead.label) : ""
+            let working = SessionReading.workingText(lead)
+            let text = showLabel ? (working.isEmpty ? "Working…" : working) : ""
             render(label: text, bot: .working, startedAt: lead.startedAt)
         case .idle, .done:
             renderResting(finished: finished)

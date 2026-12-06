@@ -42,6 +42,29 @@ enum BotShape {
         return path.copy(using: &flip) ?? path
     }
 
+    // The badge on the top-right corner, in the same bottom-up layer space as
+    // path(): a disc, and a glyph stroked on top of it.
+    static let badgeCenter = CGPoint(x: 17.6, y: 17.6), badgeRadius = 4.2
+
+    static func badgeDisc() -> CGPath {
+        let c = badgeCenter, r = badgeRadius
+        return CGPath(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r), transform: nil)
+    }
+
+    static func badgeGlyph(_ badge: BotBadge) -> CGPath {
+        let p = CGMutablePath(), c = badgeCenter
+        switch badge {
+        case .attention: // a bar and a dot
+            p.move(to: CGPoint(x: c.x, y: c.y + 2.4)); p.addLine(to: CGPoint(x: c.x, y: c.y - 0.3))
+            p.move(to: CGPoint(x: c.x, y: c.y - 1.9)); p.addLine(to: CGPoint(x: c.x, y: c.y - 2.0))
+        case .done: // a tick
+            p.move(to: CGPoint(x: c.x - 2.0, y: c.y + 0.1))
+            p.addLine(to: CGPoint(x: c.x - 0.6, y: c.y - 1.4))
+            p.addLine(to: CGPoint(x: c.x + 2.1, y: c.y + 1.7))
+        }
+        return p
+    }
+
     // Pitch about x, then yaw about y, then roll about z.
     static func rotate(_ v: (x: Double, y: Double, z: Double), _ p: BotPose) -> (x: Double, y: Double, z: Double) {
         var (x, y, z) = v

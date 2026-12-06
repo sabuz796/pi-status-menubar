@@ -81,6 +81,25 @@ enum SessionReading {
         }
     }
 
+    // What a working session is doing: the tool's own label, or while Pi
+    // thinks, a spinner word from SpinnerWords.swift. The run's start clock is
+    // in the seed, so one run keeps its word and the next run gets a new one.
+    static func workingText(_ s: Session) -> String {
+        guard s.state == "thinking" else { return s.label }
+        return SpinnerWords.pick(seed: "\(s.id)|\(Int(s.startedAt))") + "…"
+    }
+
+    // How long the green tick stays after a turn finishes.
+    static let doneBadgeFor: TimeInterval = 4
+
+    // The badge a bot carries: waiting for you outranks a recent finish, which
+    // shows for doneBadgeFor seconds from the done cue.
+    static func badge(_ bot: BotState, finishedAt: Double?, now: Double) -> BotBadge? {
+        if bot == .waiting { return .attention }
+        if let finishedAt, now >= finishedAt, now - finishedAt < doneBadgeFor { return .done }
+        return nil
+    }
+
     // A line of text parts with the empty ones left out, so a session without
     // a clock, or a part its setting hides, leaves no stray separator. Each
     // surface keeps its own separator: " · " in the tooltip, ", " for
@@ -129,7 +148,8 @@ enum SessionReading {
             return ("●", name, "Awaiting input", "")
         case "thinking", "tool":
             let clock = s.startedAt > 0 ? elapsed(max(0, Int(now - s.startedAt))) : ""
-            return ("◐", name, s.label.isEmpty ? "Working" : s.label, clock)
+            let text = workingText(s)
+            return ("◐", name, text.isEmpty ? "Working" : text, clock)
         default:
             return ("○", name, "Idle", "")
         }

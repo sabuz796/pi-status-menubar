@@ -134,10 +134,38 @@ final class SessionReadingTests: XCTestCase {
 
     func testWorkingWithoutALabelShowsWorking() throws {
         let r = try XCTUnwrap(SessionReading.read(
-            session("thinking", ts: now, label: "", startedAt: now - 24),
+            session("tool", ts: now, label: "", startedAt: now - 24),
             previous: nil, now: now))
         XCTAssertEqual(r.sub, "Working")
         XCTAssertEqual(r.elapsed, "24s")
+    }
+
+    // MARK: spinner words
+
+    func testSpinnerWordListIsTheEditedFile() {
+        XCTAssertEqual(SpinnerWords.all.count, 185)
+        XCTAssertEqual(SpinnerWords.all.first, "Accomplishing")
+        XCTAssertEqual(SpinnerWords.all.last, "Zigzagging")
+        XCTAssertEqual(Set(SpinnerWords.all).count, 185, "no duplicates")
+    }
+
+    func testThinkingShowsOneSpinnerWordPerRun() {
+        let run = session("thinking", ts: now, label: "Thinking…", startedAt: now - 24)
+        XCTAssertEqual(SessionReading.read(run, previous: nil, now: now).sub, "Combobulating…")
+        XCTAssertEqual(SessionReading.workingText(run), "Combobulating…", "the menu bar reads the same word")
+        // Second tick of the same run: same word, the clock moves on.
+        let later = SessionReading.read(run, previous: "thinking", now: now + 40)
+        XCTAssertEqual(later.sub, "Combobulating…")
+        XCTAssertEqual(later.elapsed, "1m 4s")
+        // A new run has a new start clock and a new word.
+        let next = session("thinking", ts: now + 100, label: "Thinking…", startedAt: now + 100)
+        XCTAssertEqual(SessionReading.read(next, previous: "idle", now: now + 100).sub, "Kneading…")
+    }
+
+    func testOnlyThinkingGetsASpinnerWord() {
+        XCTAssertEqual(SessionReading.workingText(session("tool", ts: now, label: "Editing")), "Editing")
+        XCTAssertEqual(SessionReading.workingText(session("permission", ts: now, label: "Awaiting input")),
+                       "Awaiting input")
     }
 
     func testAbsurdClockDoesNotCrashTheReading() {
@@ -146,7 +174,7 @@ final class SessionReadingTests: XCTestCase {
         let r = SessionReading.read(
             session("thinking", ts: now, label: "", startedAt: 1e30),
             previous: nil, now: now)
-        XCTAssertEqual(r.sub, "Working")
+        XCTAssertEqual(r.sub, "Philosophising…", "a clockless run still gets a word")
         XCTAssertEqual(r.elapsed, "", "a corrupt clock is ignored, not converted")
     }
 
@@ -264,5 +292,27 @@ final class SessionReadingTests: XCTestCase {
         let r = SessionReading.read(
             session("thinking", ts: now - 900), previous: "thinking", now: now)
         XCTAssertNil(r.cue, "no state change, no cue")
+    }
+
+    // MARK: badge
+
+    func testWaitingShowsTheAttentionBadge() {
+        XCTAssertEqual(SessionReading.badge(.waiting, finishedAt: nil, now: now), .attention)
+        XCTAssertEqual(SessionReading.badge(.waiting, finishedAt: now - 1, now: now), .attention,
+                       "needing you outranks a finished turn")
+        XCTAssertNil(SessionReading.badge(.working, finishedAt: nil, now: now))
+        XCTAssertNil(SessionReading.badge(.idle, finishedAt: nil, now: now))
+    }
+
+    func testDoneBadgeLastsFourSecondsAcrossTicks() {
+        let finished = now
+        XCTAssertEqual(SessionReading.badge(.done, finishedAt: finished, now: now), .done)
+        // Later ticks: the same finish time, the clock moves on.
+        XCTAssertEqual(SessionReading.badge(.idle, finishedAt: finished, now: now + 3.9), .done)
+        XCTAssertEqual(SessionReading.badge(.working, finishedAt: finished, now: now + 3.9), .done,
+                       "another session working still shows the tick")
+        XCTAssertNil(SessionReading.badge(.idle, finishedAt: finished, now: now + 4), "gone after 4 s")
+        XCTAssertNil(SessionReading.badge(.idle, finishedAt: finished, now: now - 10),
+                     "a clock stepped back does not pin the tick")
     }
 }

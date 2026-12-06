@@ -110,16 +110,18 @@ own text colour, so it is black on a light bar and white on a dark one.
 
 - **Working** (Pi is thinking or running a tool): the head is busy. It rocks, looks around, and now
   and then spins or flips. The text next to it says what is happening (`Editing`, `Running command`,
-  …) with a timer of how long the turn has been going.
-- **Waiting** (Pi needs your approval): it looks up at you and hops.
-- **Done** (a turn just finished): a few happy hops with smiling eyes. A turn you stop with Esc
-  goes straight back to idle, with no hops and no sound.
+  …) with a timer of how long the turn has been going. While Pi thinks, it shows a thinking word
+  instead (see [Thinking words](#-thinking-words)).
+- **Waiting** (Pi needs your approval): it looks up at you and hops, with a red **!** badge on
+  its top-right corner until you answer.
+- **Done** (a turn just finished): a few happy hops with smiling eyes and a green **✓** badge for
+  about 4 seconds. A turn you stop with Esc goes straight back to idle, with no hops, badge or sound.
 - **Idle**: it breathes, glances around and blinks.
 
 With Reduce Motion on, it holds one still pose per state and only blinks.
 
 **The panel.** Click the bot to open it. It has two views, **Now** and **Dashboard**. Now lists your live
-sessions, each with its own small copy of the menu bar bot showing that session's state, its
+sessions, each with its own small copy of the menu bar bot (badge included) showing that session's state, its
 current step and how long the turn has run. Sessions waiting for you sort to the top. The last line
 shows today's tokens and cost.
 
@@ -152,6 +154,21 @@ The **Dashboard** reads your Pi session history and shows totals for Today, 7 da
 tokens used, cost, sessions, active days, tokens per day, and a ranking by model, project, language
 or tool. Subagent runs add their tokens and cost but do not count as sessions of their own. It reads
 the history in the background and caches the result, so opening it is fast.
+
+## 🌀 Thinking words
+
+While Pi thinks, the bot's label does not just say `Thinking…`. It shows one of **185 words**, the
+spinner verbs from Claude Code, such as `Percolating…`, `Moonwalking…` or `Combobulating…`,
+next to the timer.
+
+- **One word per run.** A run keeps its word from start to finish, and the next run gets a new one.
+- **The same word everywhere.** The menu bar, the panel, the tooltip and the Touch Bar always agree.
+- **Only thinking changes.** Tool steps keep their real labels (`Editing`, `Running command`, …),
+  and a waiting session still says `Awaiting input`.
+
+**Change the list.** Edit `Sources/PiStatusBarKit/SpinnerWords.swift`: one word per line, the `…` is
+added for you, and a line starting with `#` is skipped. Rebuild the app (`./build.sh`) to use the new
+list. If the number of words changes, update the count in `testSpinnerWordListIsTheEditedFile`.
 
 ## How it works
 
@@ -237,6 +254,7 @@ land untested.
 | `Sources/PiStatusBarKit/StatusController+Panel.swift` | Opening and closing the panel, session order, the settings |
 | `Sources/PiStatusBarKit/SessionRules.swift` | The rules for what counts as alive, stale or finished |
 | `Sources/PiStatusBarKit/SessionReading.swift` | What one session means: effective state, glyphs, labels, cues, lead selection |
+| `Sources/PiStatusBarKit/SpinnerWords.swift` | The words shown while Pi thinks, one per line; edit the list to change them |
 | `Sources/PiStatusBarKit/Bot/` | The menu bar bot: its motion (`BotEngine`), its shape (`BotShape`) and the view (`BotView`) |
 | `Sources/PiStatusBarKit/TouchBar.swift` | The Touch Bar bot: the private Control Strip calls, the hardware check, the bar it opens |
 | `Sources/PiStatusBarKit/MenuPanel.swift` | The panel: the Now/Dashboard switch, session rows, the ⋯ menu |
