@@ -149,12 +149,13 @@ final class MenuPanelViewController: NSViewController {
     struct Settings {
         var showTimer: Bool
         var showText: Bool
+        var hideWhenIdle: Bool
         var permission: Bool
         var finish: Bool
         // nil on a Mac without a Touch Bar, and then its section is not offered.
         var touchBar: TouchBarSettings?
 
-        static let off = Settings(showTimer: false, showText: false, permission: false, finish: false,
+        static let off = Settings(showTimer: false, showText: false, hideWhenIdle: false, permission: false, finish: false,
                                   touchBar: nil)
     }
 
@@ -320,6 +321,7 @@ final class MenuPanelViewController: NSViewController {
         header("Menu Bar")
         item("Show Activity Text", #selector(toggleItem(_:)), on: s.showText, tag: "showLabel")
         item("Show Timer", #selector(toggleItem(_:)), on: s.showTimer, tag: "showTimer")
+        item("Hide When Idle", #selector(toggleItem(_:)), on: s.hideWhenIdle, tag: "hideWhenIdle")
         // The Touch Bar has its own text and timer settings; they only apply while it is on.
         if let tb = s.touchBar {
             menu.addItem(.separator())

@@ -109,6 +109,9 @@ extension StatusController {
         case "showLabel":
             showLabel.toggle()
             on = showLabel
+        case "hideWhenIdle":
+            hideWhenIdle.toggle()
+            on = hideWhenIdle
         case "permissionSound":
             cues.permissionEnabled.toggle()
             on = cues.permissionEnabled

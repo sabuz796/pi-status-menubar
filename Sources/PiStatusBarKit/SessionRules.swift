@@ -94,13 +94,15 @@ enum SessionRules {
 
     // Has Pi been open but doing nothing for idleQuitAfter? Nothing working or
     // waiting, and no file written since then. No files at all is not this
-    // rule's call: the no-Pi rule in checkLifecycle handles it.
-    static func idleLongEnough(_ sessions: [Session], now: Double) -> Bool {
+    // rule's call: the no-Pi rule in checkLifecycle handles it. `since` is
+    // when the app launched: opening it by hand must give a full wait, not
+    // quit at once over idle time that passed before it was running.
+    static func idleLongEnough(_ sessions: [Session], now: Double, since: Double = 0) -> Bool {
         guard let newest = sessions.map(\.ts).max() else { return false }
         for s in sessions where SessionReading.priority(of: SessionReading.effectiveState(state: s.state, ts: s.ts, now: now)) > 0 {
             return false
         }
-        return now - newest >= idleQuitAfter
+        return now - max(newest, since) >= idleQuitAfter
     }
 
     // Kernel start times and the extension's whole-second timestamp can differ

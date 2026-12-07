@@ -196,4 +196,14 @@ final class SessionRulesTests: XCTestCase {
         XCTAssertFalse(SessionRules.idleLongEnough([file("idle", ts: now + 600)], now: now),
                        "a clock stepped back does not quit early")
     }
+
+    func testAFreshLaunchGetsItsOwnFiveMinutes() {
+        // Pi idle for 15 minutes, then the user opens the app by hand.
+        let sessions = [file("idle", ts: now - 900)]
+        XCTAssertFalse(SessionRules.idleLongEnough(sessions, now: now + 10, since: now),
+                       "10 s after launch: still on")
+        // Second tick, 5 minutes after launch.
+        XCTAssertTrue(SessionRules.idleLongEnough(sessions, now: now + 300, since: now),
+                      "5 min after launch: off")
+    }
 }

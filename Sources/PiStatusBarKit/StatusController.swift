@@ -52,7 +52,7 @@ final class StatusController: NSObject {
         vc.rows = { [weak self] in self?.panelSessions() ?? [] }
         vc.settings = { [weak self] in
             guard let self else { return .off }
-            return .init(showTimer: self.showTimer, showText: self.showLabel,
+            return .init(showTimer: self.showTimer, showText: self.showLabel, hideWhenIdle: self.hideWhenIdle,
                          permission: self.cues.permissionEnabled, finish: self.cues.doneEnabled,
                          touchBar: TouchBarHardware.present
                              ? .init(on: self.touchBar.isOn, showText: self.touchBarShowText,
@@ -89,6 +89,9 @@ final class StatusController: NSObject {
 
     var showTimer = true
     var showLabel = true
+    // Leave the menu bar after idleQuitAfter with nothing happening. Off keeps
+    // the bot up for as long as a Pi session is open.
+    var hideWhenIdle = true
     let cues = CuePlayer()
     // Last reported state per session, tracked outside Session because a state
     // file rewrite replaces the Session struct and would reset its stored state.
@@ -103,6 +106,7 @@ final class StatusController: NSObject {
         let d = UserDefaults.standard
         if d.object(forKey: "showTimer") != nil { showTimer = d.bool(forKey: "showTimer") }
         if d.object(forKey: "showLabel") != nil { showLabel = d.bool(forKey: "showLabel") }
+        if d.object(forKey: "hideWhenIdle") != nil { hideWhenIdle = d.bool(forKey: "hideWhenIdle") }
         if d.object(forKey: "permissionSound") != nil { cues.permissionEnabled = d.bool(forKey: "permissionSound") }
         if d.object(forKey: "doneSound") != nil { cues.doneEnabled = d.bool(forKey: "doneSound") }
         if d.object(forKey: "touchBarText") != nil { touchBarShowText = d.bool(forKey: "touchBarText") }
@@ -277,12 +281,15 @@ final class StatusController: NSObject {
             notNeededSince = nil
             return
         }
-        // A live Pi session keeps the app alive, unless every session has done
-        // nothing for idleQuitAfter: then the app steps aside, and the
-        // extension brings it back on the next run or prompt. Dead sessions
-        // were already reaped by evaluate(), so `sessions` is the live set.
+        // A live Pi session keeps the app alive, unless Hide When Idle is on
+        // and every session has done nothing for idleQuitAfter: then the app
+        // steps aside, and the extension brings it back on the next run or
+        // prompt. Dead sessions were already reaped by evaluate(), so
+        // `sessions` is the live set.
         let piOpen = !sessions.isEmpty
-        if piOpen && !SessionRules.idleLongEnough(Array(sessions.values), now: now.timeIntervalSince1970) {
+        let idle = hideWhenIdle && SessionRules.idleLongEnough(Array(sessions.values), now: now.timeIntervalSince1970,
+                                                               since: launchedAt.timeIntervalSince1970)
+        if piOpen && !idle {
             notNeededSince = nil
             return
         }
