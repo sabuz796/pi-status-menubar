@@ -204,7 +204,7 @@ the moment Pi starts a run or asks you something. It will not start a second cop
 
 | Symptom | What to check |
 |---|---|
-| No bot in the menu bar | Is Pi running? The icon only appears while a session is live, and with **Hide When Idle** on it steps aside after 5 minutes with nothing happening. It comes back on the next run or prompt; if not, the app quit on purpose after the last session ended. |
+| No bot in the menu bar | Is Pi running? The icon only appears while a session is live, and with **Hide When Idle** on it steps aside after 5 minutes with nothing happening. It comes back on the next run or prompt; if not, the app quit on purpose after the last session ended. If you use a menu bar manager (Dimble, Ice, Bartender), check its hidden section, then hold ⌘ and drag the bot where you want it. |
 | The bot does not react | The extension may not be installed. Check that `~/.pi/agent/extensions/pi-statusbar.ts` exists, then start a new Pi session. |
 | The icon is missing after an app update | The app copies the extension again on every version change. Launch the app once and start a new Pi session. |
 | No sound | Check the two sound settings in the panel's ⋯ menu. A session seen for the very first time never makes a sound, so opening the app does not replay what is happening now. |

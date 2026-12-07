@@ -2,6 +2,15 @@
 
 Versions are tags on this repository. Only released versions are listed here, newest first. The installed app is what each entry describes; build-internal work and documentation-only commits are left out unless they change what the app or its installer does.
 
+## [0.1.1]
+
+- The app now steps aside when Pi has nothing going on. After 5 minutes with no session working or waiting for you, it quits, and the Pi extension starts it again on the next run or prompt. If you'd rather keep the bot up whenever Pi is open, turn off **Hide When Idle** in the ⋯ menu.
+- Closing an extension dialog after a turn had finished played the done sound and made the bot cheer, as if a second turn had ended. It stays quiet now.
+- The bot keeps its spot in the menu bar when the app restarts. macOS used to treat every restart as a new item and put it at the far left, where a menu bar manager such as Dimble, Ice or Bartender could hide it.
+- The app no longer checks its own code signature before it installs the Pi extension. Anything able to edit the app could just as well edit the installed extension, so the check protected nothing, and a broken signature silently stopped extension updates.
+
+Upgrading: launch the new app once, then start a new Pi session so Pi loads the updated extension. The bot may show up at the far left of the menu bar one time, or in your menu bar manager's hidden section. Hold ⌘ and drag it where you want it; it stays there from then on.
+
 ## [0.1.0]
 
 The bot release.

@@ -115,6 +115,11 @@ final class StatusController: NSObject {
         if TouchBarHardware.present, d.object(forKey: "touchBar") == nil || d.bool(forKey: "touchBar") {
             touchBar.setOn(true)
         }
+        // A fixed name for the menu bar item. Without one, macOS names it after
+        // its changing text, so every relaunch looks like a new item: it lands
+        // at the far left (inside a bar manager's hidden section) instead of
+        // the place the user gave it.
+        statusItem.autosaveName = "PiStatusBar"
         // Write PID file for extension's appRunning() check
         makePrivateDirectory(stateRootDir)
         // The extension creates state.d on its first write, but the poll reads
