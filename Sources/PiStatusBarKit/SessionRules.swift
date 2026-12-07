@@ -88,6 +88,21 @@ enum SessionRules {
     // that turn a state idle live with the reading, which owns that meaning.
     static let idleReapAfter: TimeInterval = 900 // 15 minutes for files without a pid
 
+    // How long every session must sit idle before the app quits to get out of
+    // the way. The extension relaunches it on the next run or prompt.
+    static let idleQuitAfter: TimeInterval = 300 // 5 minutes
+
+    // Has Pi been open but doing nothing for idleQuitAfter? Nothing working or
+    // waiting, and no file written since then. No files at all is not this
+    // rule's call: the no-Pi rule in checkLifecycle handles it.
+    static func idleLongEnough(_ sessions: [Session], now: Double) -> Bool {
+        guard let newest = sessions.map(\.ts).max() else { return false }
+        for s in sessions where SessionReading.priority(of: SessionReading.effectiveState(state: s.state, ts: s.ts, now: now)) > 0 {
+            return false
+        }
+        return now - newest >= idleQuitAfter
+    }
+
     // Kernel start times and the extension's whole-second timestamp can differ
     // by a fraction of a second, so a reused pid has to start clearly after the
     // write before the file is retired on that evidence alone.
@@ -178,19 +193,5 @@ enum SessionRules {
             loaded[id] = Session(json: o, id: id)
         }
         return (loaded, removed)
-    }
-
-    // Is a Pi process still running behind any state file? The app must not
-    // quit while one is: an idle session stops refreshing its file.
-    static func hasLiveProcess(stateDir: String) -> Bool {
-        let fm = FileManager.default
-        for f in stateFileNames(stateDir: stateDir) {
-            let full = (stateDir as NSString).appendingPathComponent(f)
-            guard let data = fm.contents(atPath: full),
-                  let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let pid = sanePid(o["pid"]) else { continue }
-            if processAlive(pid) { return true }
-        }
-        return false
     }
 }

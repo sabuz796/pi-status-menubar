@@ -2,8 +2,8 @@ import XCTest
 @testable import PiStatusBarKit
 
 // StatusController.installExtension copies the bundled extension over the
-// installed one, keeping an edited copy as .bak, and refuses when the bundle
-// seal is broken. All paths live in a temp dir; the log goes there too.
+// installed one, keeping an edited copy as .bak. All paths live in a temp
+// dir; the log goes there too.
 final class ExtensionInstallTests: XCTestCase {
     private var base = ""
     private var src = ""
@@ -25,8 +25,8 @@ final class ExtensionInstallTests: XCTestCase {
 
     private func read(_ path: String) -> String? { try? String(contentsOfFile: path, encoding: .utf8) }
 
-    private func install(sealIntact: Bool = true) {
-        StatusController.installExtension(src: src, dest: dest, sealIntact: { sealIntact }, logPath: log)
+    private func install() {
+        StatusController.installExtension(src: src, dest: dest, logPath: log)
     }
 
     func testMissingDirectoryIsCreatedAndFileInstalled() {
@@ -39,11 +39,11 @@ final class ExtensionInstallTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: base + "/extensions", withIntermediateDirectories: true)
         try "bundled".write(toFile: dest, atomically: true, encoding: .utf8)
         let before = try FileManager.default.attributesOfItem(atPath: dest)[.modificationDate] as? Date
-        install(sealIntact: false)
+        install()
         XCTAssertEqual(read(dest), "bundled")
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: dest)[.modificationDate] as? Date, before)
         XCTAssertNil(read(dest + ".bak"), "an identical copy needs no backup")
-        XCTAssertNil(read(log), "an identical copy never reaches the seal check")
+        XCTAssertNil(read(log), "an identical copy logs nothing")
     }
 
     func testEditedCopyIsBackedUpAndReplaced() throws {
@@ -52,15 +52,5 @@ final class ExtensionInstallTests: XCTestCase {
         install()
         XCTAssertEqual(read(dest + ".bak"), "edited")
         XCTAssertEqual(read(dest), "bundled")
-    }
-
-    func testBrokenSealLeavesTheInstalledCopy() throws {
-        try FileManager.default.createDirectory(atPath: base + "/extensions", withIntermediateDirectories: true)
-        try "edited".write(toFile: dest, atomically: true, encoding: .utf8)
-        install(sealIntact: false)
-        XCTAssertEqual(read(dest), "edited")
-        XCTAssertNil(read(dest + ".bak"))
-        XCTAssertTrue(read(log)?.contains("\"event\":\"extension-install-refused\"") == true,
-                      "the refusal is logged")
     }
 }

@@ -81,7 +81,7 @@ test("pi-statusbar extension state machine", async (t) => {
 	const stateFile = path.join(statusDir, "state.d", "sess-1.json");
 	const readState = () => JSON.parse(fs.readFileSync(stateFile, "utf8"));
 	const stateDirPath = path.join(statusDir, "state.d");
-	const TOTAL = 34;
+	const TOTAL = 35;
 	const done = [];
 
 	function step(name, fn) {
@@ -174,18 +174,29 @@ test("pi-statusbar extension state machine", async (t) => {
 			assert.strictEqual(renamed.startedAt, 0);
 		});
 
+		// A dialog opened after the run finished must not restore "done": the
+		// app would read permission -> done as a new finished turn and play it.
+		await handlers.ui_prompt_start(undefined, ctx);
+		await handlers.ui_prompt_end(undefined, ctx);
+		step("G a dialog after the finish restores idle, not done", () => {
+			const after = readState();
+			assert.strictEqual(after.state, "idle");
+			assert.strictEqual(after.label, "");
+		});
+
 		// H. Pane refresh: the app's failed-focus marker is consumed by the
 		// pane timer, and the tick keeps the user-visible state fields intact
 		// (terminal fields legitimately change when a multiplexer is present).
 		step("H pane timer captured", () => assert.strictEqual(typeof paneCb, "function"));
 		fs.writeFileSync(path.join(statusDir, "refresh-pane"), JSON.stringify({ ts: Math.floor(Date.now() / 1000) }));
+		const beforePane = readState();
 		paneCb();
 		const afterPane = readState();
 		step("H pane tick consumes the refresh marker", () =>
 			assert.ok(!fs.existsSync(path.join(statusDir, "refresh-pane"))));
 		step("H pane tick preserves the session row", () => {
 			for (const key of ["state", "label", "project", "cwd", "sessionId", "pid", "started", "startedAt"]) {
-				assert.strictEqual(afterPane[key], finished[key]);
+				assert.strictEqual(afterPane[key], beforePane[key]);
 			}
 		});
 

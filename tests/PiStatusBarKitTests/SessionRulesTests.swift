@@ -109,15 +109,7 @@ final class SessionRulesTests: XCTestCase {
         XCTAssertEqual(Session(json: ["ts": 1_700_000_000], id: "x").ts, 1_700_000_000)
     }
 
-    func testStateFileWithAHugePidDoesNotCrashLiveness() throws {
-        let dir = NSTemporaryDirectory() + "pistatusbar-hugepid-\(UUID().uuidString)"
-        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(atPath: dir) }
-        try "{\"pid\":4294967297}".write(toFile: dir + "/a.json", atomically: true, encoding: .utf8)
-        XCTAssertFalse(SessionRules.hasLiveProcess(stateDir: dir), "an unusable pid is not liveness")
-    }
-
-    // MARK: app liveness
+    // MARK: loading
 
     func testLoadSessionsParsesOnlyChangedFilesAndReportsRemovedOnes() {
         let dir = NSTemporaryDirectory() + "pi-statusbar-load-\(UUID().uuidString)"
@@ -153,22 +145,6 @@ final class SessionRulesTests: XCTestCase {
         XCTAssertNil(third.sessions["b"], "the deleted session is gone")
     }
 
-    func testAppLivenessFollowsThePiProcess() {
-        // The app must stay up while a Pi process is alive, and quit when none is.
-        let tmpDir = NSTemporaryDirectory() + "pi-statusbar-sessionrules-\(ProcessInfo.processInfo.processIdentifier)"
-        try? FileManager.default.createDirectory(atPath: tmpDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(atPath: tmpDir) }
-
-        let live = "{\"pid\": \(ProcessInfo.processInfo.processIdentifier), \"state\": \"idle\"}"
-        let gone = "{\"pid\": 2147483647, \"state\": \"idle\"}"
-        try? live.write(toFile: tmpDir + "/live.json", atomically: true, encoding: .utf8)
-        XCTAssertTrue(SessionRules.hasLiveProcess(stateDir: tmpDir), "a running Pi process keeps the app alive")
-        try? gone.write(toFile: tmpDir + "/gone.json", atomically: true, encoding: .utf8)
-        XCTAssertTrue(SessionRules.hasLiveProcess(stateDir: tmpDir), "a dead file does not change that")
-        try? FileManager.default.removeItem(atPath: tmpDir + "/live.json")
-        XCTAssertFalse(SessionRules.hasLiveProcess(stateDir: tmpDir), "the app quits when no Pi process remains")
-    }
-
     // MARK: terminal app
 
     func testKnownTerminalsMapToTheirApp() {
@@ -189,5 +165,35 @@ final class SessionRulesTests: XCTestCase {
         XCTAssertNil(terminalAppName("/tmp/evil.app"), "a path must never reach open -a")
         XCTAssertNil(terminalAppName("Calculator"), "an unknown name must not launch an app")
         XCTAssertNil(terminalAppName("tmux"), "tmux is not an app open -a can raise")
+    }
+
+    // MARK: idle quit
+
+    private func file(_ state: String, ts: Double) -> Session {
+        Session(json: ["state": state, "ts": ts, "pid": 4242], id: state + String(Int(ts)))
+    }
+
+    func testIdleForFiveMinutesAcrossTicks() {
+        let sessions = [file("done", ts: now - 299)]
+        XCTAssertFalse(SessionRules.idleLongEnough(sessions, now: now), "4 min 59 s: still on")
+        // Second tick, same file, the clock moves on.
+        XCTAssertTrue(SessionRules.idleLongEnough(sessions, now: now + 1), "5 min: off")
+    }
+
+    func testWorkingOrWaitingKeepsTheAppOn() {
+        XCTAssertFalse(SessionRules.idleLongEnough([file("idle", ts: now - 900), file("thinking", ts: now - 10)],
+                                                   now: now), "one working session keeps it on")
+        XCTAssertFalse(SessionRules.idleLongEnough([file("permission", ts: now - 900)], now: now),
+                       "a session waiting for you keeps it on, however long it waits")
+        XCTAssertTrue(SessionRules.idleLongEnough([file("thinking", ts: now - 900)], now: now),
+                      "a working file with no heartbeat for 15 min is idle")
+    }
+
+    func testTheNewestActivityCounts() {
+        XCTAssertFalse(SessionRules.idleLongEnough([file("idle", ts: now - 900), file("done", ts: now - 30)],
+                                                   now: now), "a turn that just finished resets the wait")
+        XCTAssertFalse(SessionRules.idleLongEnough([], now: now), "no files: the no-Pi rule decides")
+        XCTAssertFalse(SessionRules.idleLongEnough([file("idle", ts: now + 600)], now: now),
+                       "a clock stepped back does not quit early")
     }
 }

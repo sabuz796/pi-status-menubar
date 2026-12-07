@@ -30,8 +30,7 @@ jobs:
       - name: Build app bundle
         run: ./build.sh
 
-      # The app refuses to install its Pi extension unless this seal holds, and
-      # it fails closed. A build step that touches the bundle after signing must
-      # fail here, not silently disable the extension for every user.
+      # A build step that touches the bundle after signing breaks the
+      # signature, and macOS may then refuse to open the app. Catch it here.
       - name: Verify the app bundle still matches its signature
         run: codesign --verify --deep --strict "build/Pi Status Bar.app"

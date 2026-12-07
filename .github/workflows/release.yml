@@ -34,8 +34,8 @@ jobs:
           cd build
           shasum -a 256 "PiStatusBar-${PISTATUS_VERSION}.dmg" > "PiStatusBar-${PISTATUS_VERSION}.dmg.sha256"
 
-      # The install guard fails closed on a signature mismatch, so a tag build
-      # must prove the bundle still verifies before anything ships.
+      # A bundle whose signature no longer verifies may not open, so a tag
+      # build must prove it still verifies before anything ships.
       - name: Verify the app bundle still matches its signature
         run: codesign --verify --deep --strict "build/Pi Status Bar.app"
 

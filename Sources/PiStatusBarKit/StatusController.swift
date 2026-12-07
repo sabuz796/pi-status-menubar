@@ -1,5 +1,4 @@
 import Cocoa
-import Security
 
 final class StatusController: NSObject {
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -150,14 +149,15 @@ final class StatusController: NSObject {
     // The content is what decides, not the version: a rebuilt bundle with the
     // same version string still ships its fixes. An edited copy on disk is
     // replaced, but kept next to it as .bak so the edit is recoverable.
+    // No signature check: anything that can edit the bundle as this user can
+    // write the installed extension directly, so a check would stop no one.
     func ensureExtensionInstalled() {
         guard let src = Bundle.main.path(forResource: "pi-statusbar", ofType: "ts") else { return }
         let dest = (NSHomeDirectory() as NSString).appendingPathComponent(".pi/agent/extensions/pi-statusbar.ts")
-        Self.installExtension(src: src, dest: dest, sealIntact: bundleSealIntact)
+        Self.installExtension(src: src, dest: dest)
     }
 
-    static func installExtension(src: String, dest: String, sealIntact: () -> Bool,
-                                 logPath: String = logFilePath) {
+    static func installExtension(src: String, dest: String, logPath: String = logFilePath) {
         let destDir = (dest as NSString).deletingLastPathComponent
         do {
             try FileManager.default.createDirectory(atPath: destDir, withIntermediateDirectories: true)
@@ -165,16 +165,6 @@ final class StatusController: NSObject {
             if FileManager.default.fileExists(atPath: dest),
                let destData = try? Data(contentsOf: URL(fileURLWithPath: dest)),
                destData == srcData {
-                return
-            }
-            // Pi runs this file inside its own process, and the bundle is
-            // usually owned by the user, so an edited copy in Resources would
-            // be reinstalled into every Pi session on every launch. The
-            // signature seals Resources: a mismatch means the file changed
-            // after signing, and then nothing is copied.
-            guard sealIntact() else {
-                logEvent(level: "error", source: "app", event: "extension-install-refused",
-                         ["detail": "app bundle no longer matches its code signature"], to: logPath)
                 return
             }
             if FileManager.default.fileExists(atPath: dest) {
@@ -190,17 +180,6 @@ final class StatusController: NSObject {
             logEvent(level: "error", source: "app", event: "extension-install-failed",
                      ["detail": String(describing: error)], to: logPath)
         }
-    }
-
-    // Does the running bundle still match its signature, Resources included?
-    // An unsigned bundle (or one that cannot be checked) fails, so a broken
-    // build never installs anything.
-    func bundleSealIntact() -> Bool {
-        var code: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &code) == errSecSuccess,
-              let code else { return false }
-        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate)
-        return SecStaticCodeCheckValidity(code, flags, nil) == errSecSuccess
     }
 
     // MARK: polling
@@ -298,15 +277,20 @@ final class StatusController: NSObject {
             notNeededSince = nil
             return
         }
-        // A live Pi process keeps the app alive. A session that idles stops
-        // refreshing its file, so the file's age says nothing about the
-        // process behind it.
-        if !sessions.isEmpty || SessionRules.hasLiveProcess(stateDir: stateDir) {
+        // A live Pi session keeps the app alive, unless every session has done
+        // nothing for idleQuitAfter: then the app steps aside, and the
+        // extension brings it back on the next run or prompt. Dead sessions
+        // were already reaped by evaluate(), so `sessions` is the live set.
+        let piOpen = !sessions.isEmpty
+        if piOpen && !SessionRules.idleLongEnough(Array(sessions.values), now: now.timeIntervalSince1970) {
             notNeededSince = nil
             return
         }
         if let since = notNeededSince {
-            if now.timeIntervalSince(since) >= idleQuitDelay { NSApp.terminate(nil) }
+            if now.timeIntervalSince(since) >= idleQuitDelay {
+                logEvent(level: "info", source: "app", event: piOpen ? "quit-idle" : "quit-no-pi")
+                NSApp.terminate(nil)
+            }
         } else {
             notNeededSince = now
         }

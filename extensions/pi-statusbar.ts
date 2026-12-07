@@ -559,6 +559,8 @@ export default function (pi: ExtensionAPI) {
 		safe((ctx) => {
 			prompting.add(sessionIdOf(ctx));
 			writeState(ctx, pi, "permission", "Awaiting input", { started: true, remember: false });
+			// The app quits after 5 idle minutes; a prompt must bring it back.
+			ensureAppRunning();
 		}),
 	);
 	pi.on("ui_prompt_end", async (_event, ctx) => {
@@ -567,7 +569,9 @@ export default function (pi: ExtensionAPI) {
 			prompting.delete(id);
 			const g = lastGood.get(id);
 			ensureAppRunning();
-			if (!g) {
+			// "done" marks the moment a run finished, not a state to come back to:
+			// restoring it makes the app read permission -> done as a new finish.
+			if (!g || g.state === "done") {
 				writeState(ctx, pi, "idle", "", { started: true });
 				return;
 			}

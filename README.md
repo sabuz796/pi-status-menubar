@@ -194,14 +194,16 @@ once, and there is nothing to install on a server or keep in sync. The state fol
 your user account (0700), so other accounts on the machine cannot read your session files or the
 log.
 
-The app also looks after itself: it quits when no Pi process is left, it will not start a second
+The app also looks after itself: it quits when no Pi process is left, and also after 5 minutes in
+which no session is working or waiting for you. The Pi extension brings it back the moment Pi starts
+a run or asks you something. It will not start a second
 copy of itself, and it cleans up session files belonging to processes that are gone.
 
 ## If something looks wrong
 
 | Symptom | What to check |
 |---|---|
-| No bot in the menu bar | Is Pi running? The icon only appears while a session is live. If not, the app quit on purpose after the last session ended. |
+| No bot in the menu bar | Is Pi running? The icon only appears while a session is live, and it steps aside after 5 minutes with nothing happening. It comes back on the next run or prompt; if not, the app quit on purpose after the last session ended. |
 | The bot does not react | The extension may not be installed. Check that `~/.pi/agent/extensions/pi-statusbar.ts` exists, then start a new Pi session. |
 | The icon is missing after an app update | The app copies the extension again on every version change. Launch the app once and start a new Pi session. |
 | No sound | Check the two sound settings in the panel's ⋯ menu. A session seen for the very first time never makes a sound, so opening the app does not replay what is happening now. |

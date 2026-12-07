@@ -14,7 +14,7 @@ macOS menu bar app plus the Pi extension that writes its session state files.
 ## Rules
 
 - Make the smallest complete change. Investigate before editing; fix root causes.
-- State files are untrusted at the parse boundary (`Session.init`, `hasLiveProcess`).
+- State files are untrusted at the parse boundary (`Session.init`).
 - Tests assert literal expected values. Stateful loops get a second-tick test.
 - Don't claim a check passed unless it ran; name what is unverified.
 - Keep unrelated edits out of the diff. Remove temp files.
